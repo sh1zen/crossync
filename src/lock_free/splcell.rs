@@ -5,91 +5,82 @@ use std::fmt;
 use std::ops::{Deref, DerefMut};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-type State = usize;
+const UNLOCKED: usize = 0;
+const MAX_READERS: usize = usize::MAX >> 2;
+const WRITER_WAITING: usize = MAX_READERS + 1;
+const WRITER_LOCKED: usize = WRITER_WAITING << 1;
 
-const UNLOCKED: State = 0;
-const READERS_PARKED: State = 0b0001;
-const WRITERS_PARKED: State = 0b0010;
-const ONE_READER: State = 0b0100;
-const ONE_WRITER: State = !(READERS_PARKED | WRITERS_PARKED);
-
+/// An inline reader-writer lock for short critical sections.
+///
+/// A waiting writer can close admission to new readers. Acquiring another
+/// guard while holding one can therefore deadlock, even for nested reads
+/// when a writer is waiting. The lock makes no FIFO guarantee.
 pub struct SpinCell<T> {
     state: CachePadded<AtomicUsize>,
-    /// Reference counter, updated infrequently
-    ref_count: CachePadded<AtomicUsize>,
     val: CachePadded<UnsafeCell<T>>,
 }
 
-#[inline]
-fn is_writer_locked(state: State) -> bool {
-    (state & ONE_WRITER) == ONE_WRITER
-}
-
-/// Extracts the number of active readers from the state.
-#[inline]
-fn readers_count(state: State) -> usize {
-    if is_writer_locked(state) {
-        0
-    } else {
-        (state & ONE_WRITER) >> 2
-    }
-}
-
+// Only a successful Acquire CAS admits a guard. A writer can enter only with
+// no active readers, and a reader can enter only with both writer bits clear.
+// Reader releases and reservation updates are RMWs, so the acquiring CAS can
+// synchronize with earlier releases through the state word's release sequences.
+// Guards borrow the cell and release one acquisition on drop.
 unsafe impl<T: Send> Send for SpinCell<T> {}
 unsafe impl<T: Send + Sync> Sync for SpinCell<T> {}
 
 impl<T> SpinCell<T> {
-    /// Create a new SplLock instance with reference count = 1
-    pub fn new(val: T) -> Self {
+    /// Creates an unlocked cell owning the given value.
+    #[inline]
+    pub const fn new(val: T) -> Self {
         Self {
             state: CachePadded::new(AtomicUsize::new(UNLOCKED)),
-            ref_count: CachePadded::new(AtomicUsize::new(1)),
             val: CachePadded::new(UnsafeCell::new(val)),
         }
     }
 
-    /// Returns the current reference count.
+    /// Returns 1. A cell owns its value directly and has one owner.
     pub fn get_ref_count(&self) -> usize {
-        self.ref_count.load(Ordering::Acquire)
+        1
     }
 
-    /// Returns the number of active shared locks (readers)
+    /// Returns the number of active shared locks (readers).
     pub fn get_shared_locked(&self) -> usize {
-        readers_count(self.state.load(Ordering::Acquire))
+        self.state.load(Ordering::Acquire) & MAX_READERS
     }
 
-    /// Returns true if the sync is locked exclusively (writer lock)
+    /// Returns true if a writer holds the lock.
     #[inline]
     pub fn is_locked_exclusive(&self) -> bool {
-        is_writer_locked(self.state.load(Ordering::Relaxed))
+        self.state.load(Ordering::Relaxed) & WRITER_LOCKED != 0
     }
 
-    /// Returns true if the sync is locked in shared mode (reader lock)
+    /// Returns true if at least one reader holds the lock.
     #[inline]
     pub fn is_locked_shared(&self) -> bool {
-        let s = self.state.load(Ordering::Relaxed);
-        !is_writer_locked(s) && readers_count(s) > 0
+        self.state.load(Ordering::Relaxed) & MAX_READERS != 0
     }
 
-    /// Returns true if the sync is locked in any mode
+    /// Returns true if the lock is held or reserved by a waiting writer.
     pub fn is_locked(&self) -> bool {
         self.state.load(Ordering::Relaxed) != UNLOCKED
     }
 
-    /// Acquire exclusive lock with optimized spinning
+    /// Acquires the exclusive lock.
+    #[inline]
     pub fn lock_exclusive(&self) -> ExclusiveGuard<'_, T> {
-        if self
-            .state
-            .compare_exchange(UNLOCKED, ONE_WRITER, Ordering::Acquire, Ordering::Relaxed)
-            .is_ok()
-        {
-            return ExclusiveGuard { lock: self };
+        if let Err(observed) = self.state.compare_exchange_weak(
+            UNLOCKED,
+            WRITER_LOCKED,
+            Ordering::Acquire,
+            Ordering::Relaxed,
+        ) {
+            lock_exclusive_slow(&self.state, observed);
         }
-
-        self.lock_exclusive_slow()
+        ExclusiveGuard { lock: self }
     }
 
-    /// Release the exclusive lock
+    /// Releases the exclusive lock.
+    ///
     /// # Safety
     /// The caller owns the exclusive acquisition and will not use or drop its guard again.
     ///
@@ -98,138 +89,51 @@ impl<T> SpinCell<T> {
     /// let guard = cell.lock_exclusive();
     /// cell.unlock_exclusive();
     /// ```
+    #[inline]
     pub unsafe fn unlock_exclusive(&self) {
-        // Waiters spin and recheck state. A boolean parked flag may belong to
-        // this very writer, so retaining it could strand readers with no
-        // remaining writer to clear it.
+        // Clear the reservation too. Other writers poll and can reserve again.
         self.state.store(UNLOCKED, Ordering::Release);
     }
 
-    fn lock_exclusive_slow(&self) -> ExclusiveGuard<'_, T> {
-        let backoff = Backoff::new();
-        let mut state = self.state.load(Ordering::Relaxed);
-
-        loop {
-            // Try to acquire the lock if no writer is active
-            while state & ONE_WRITER == 0 {
-                match self.state.compare_exchange_weak(
-                    state,
-                    state | ONE_WRITER,
-                    Ordering::Acquire,
-                    Ordering::Relaxed,
-                ) {
-                    Ok(_) => return ExclusiveGuard { lock: self },
-                    Err(e) => state = e,
-                }
-            }
-
-            // Set WRITERS_PARKED immediately to prevent new readers
-            if state & WRITERS_PARKED == 0 {
-                match self.state.compare_exchange_weak(
-                    state,
-                    state | WRITERS_PARKED,
-                    Ordering::Relaxed,
-                    Ordering::Relaxed,
-                ) {
-                    Ok(_) => {}
-                    Err(e) => {
-                        state = e;
-                        continue;
-                    }
-                }
-            }
-
-            // Now spin/wait
-            backoff.snooze();
-            state = self.state.load(Ordering::Relaxed);
-        }
-    }
-
-    /// Acquire shared lock with optimized spinning
-    pub fn lock_shared(&self) -> SharedGuard<'_, T> {
-        let state = self.state.load(Ordering::Relaxed);
-
-        if let Some(new_state) = state.checked_add(ONE_READER) {
-            if new_state & ONE_WRITER != ONE_WRITER && state & WRITERS_PARKED == 0 {
-                if self
-                    .state
-                    .compare_exchange(state, new_state, Ordering::Acquire, Ordering::Relaxed)
-                    .is_ok()
-                {
-                    return SharedGuard { lock: self };
-                }
-            }
-        }
-
-        self.lock_shared_slow()
-    }
-
-    fn lock_shared_slow(&self) -> SharedGuard<'_, T> {
-        let backoff = Backoff::new();
-
-        loop {
-            let mut state = self.state.load(Ordering::Relaxed);
-
-            // Only try to acquire if no writer is holding or waiting
-            while !is_writer_locked(state) && (state & WRITERS_PARKED == 0) {
-                if let Some(new_state) = state.checked_add(ONE_READER) {
-                    if self
-                        .state
-                        .compare_exchange_weak(
-                            state,
-                            new_state,
-                            Ordering::Acquire,
-                            Ordering::Relaxed,
-                        )
-                        .is_ok()
-                    {
-                        return SharedGuard { lock: self };
-                    }
-                }
-                state = self.state.load(Ordering::Relaxed);
-            }
-
-            // Writer is active or waiting - back off and wait
-            if !backoff.is_completed() {
-                backoff.snooze();
-                continue;
-            }
-
-            // Mark readers as parked
-            if state & READERS_PARKED == 0 {
-                if self
-                    .state
-                    .compare_exchange_weak(
-                        state,
-                        state | READERS_PARKED,
-                        Ordering::Relaxed,
-                        Ordering::Relaxed,
-                    )
-                    .is_err()
-                {
-                    continue;
-                }
-            }
-
-            // Spin while writer holds lock
-            backoff.reset();
-            while is_writer_locked(self.state.load(Ordering::Relaxed)) {
-                backoff.spin();
-            }
-            backoff.reset();
-        }
-    }
-
+    /// Acquires a shared lock.
     #[inline]
+    pub fn lock_shared(&self) -> SharedGuard<'_, T> {
+        let observed = match self.state.compare_exchange_weak(
+            UNLOCKED,
+            1,
+            Ordering::Acquire,
+            Ordering::Relaxed,
+        ) {
+            Ok(_) => return SharedGuard { lock: self },
+            Err(observed) => observed,
+        };
+        if observed < MAX_READERS {
+            match self.state.compare_exchange_weak(
+                observed,
+                observed + 1,
+                Ordering::Acquire,
+                Ordering::Relaxed,
+            ) {
+                Ok(_) => return SharedGuard { lock: self },
+                Err(current) => lock_shared_slow(&self.state, current),
+            }
+        } else {
+            lock_shared_slow(&self.state, observed);
+        }
+        SharedGuard { lock: self }
+    }
+
+    /// Releases one shared lock.
+    ///
     /// # Safety
     /// The caller owns one shared acquisition and will not use or drop its guard again.
+    #[inline]
     pub unsafe fn unlock_shared(&self) {
-        let prev_state = self.state.fetch_sub(ONE_READER, Ordering::Release);
-
-        // If last reader and writers are waiting, wake one writer
-        if prev_state == (ONE_READER | WRITERS_PARKED) {
+        if self.state.fetch_sub(1, Ordering::Release) == (WRITER_WAITING | 1) {
+            // Reopen reader admission after this group drains. A writer can
+            // acquire from the waiting-only state before we clear the bit.
             let _ = self.state.compare_exchange(
-                WRITERS_PARKED,
+                WRITER_WAITING,
                 UNLOCKED,
                 Ordering::Release,
                 Ordering::Relaxed,
@@ -237,31 +141,67 @@ impl<T> SpinCell<T> {
         }
     }
 
-    #[inline]
+    /// Releases all shared locks.
+    ///
     /// # Safety
-    /// The caller owns every shared acquisition and no corresponding guard may be used or dropped again.
+    /// The caller owns every shared acquisition at the instant of release.
+    /// The corresponding guards and references must no longer be used, and
+    /// the guards must not be dropped.
+    #[inline]
     pub unsafe fn unlock_all_shared(&self) {
-        loop {
-            let state = self.state.load(Ordering::Acquire);
-            let readers_count = readers_count(state);
+        self.state.fetch_and(!MAX_READERS, Ordering::Release);
+    }
+}
 
-            if readers_count == 0 {
-                return;
+#[cold]
+fn lock_exclusive_slow(state: &AtomicUsize, mut observed: usize) {
+    let backoff = Backoff::new();
+    loop {
+        if observed & !WRITER_WAITING == UNLOCKED {
+            match state.compare_exchange_weak(
+                observed,
+                WRITER_LOCKED,
+                Ordering::Acquire,
+                Ordering::Relaxed,
+            ) {
+                Ok(_) => return,
+                Err(current) => observed = current,
             }
+        } else if observed & (WRITER_LOCKED | WRITER_WAITING) == 0 {
+            // Register independently of reader-count changes. A release can
+            // race this update, in which case we recheck the returned state.
+            observed = state.fetch_or(WRITER_WAITING, Ordering::Relaxed) | WRITER_WAITING;
+        } else {
+            backoff.snooze();
+            observed = state.load(Ordering::Relaxed);
+        }
+    }
+}
 
-            let mut new_state = state & !ONE_READER.wrapping_mul(readers_count);
-
-            if state & WRITERS_PARKED != 0 {
-                new_state |= WRITERS_PARKED;
+#[cold]
+fn lock_shared_slow(state: &AtomicUsize, mut observed: usize) {
+    let blocked = Backoff::new();
+    let retry = Backoff::new();
+    loop {
+        // A full count must also wait so incrementing cannot carry into a flag.
+        if observed < MAX_READERS {
+            match state.compare_exchange_weak(
+                observed,
+                observed + 1,
+                Ordering::Acquire,
+                Ordering::Relaxed,
+            ) {
+                Ok(_) => return,
+                Err(_) => {
+                    // Give other readers a chance to complete their own atomic
+                    // updates before we request exclusive access to this line again.
+                    retry.spin();
+                    observed = state.load(Ordering::Relaxed);
+                }
             }
-
-            if self
-                .state
-                .compare_exchange(state, new_state, Ordering::Release, Ordering::Relaxed)
-                .is_ok()
-            {
-                break;
-            }
+        } else {
+            blocked.snooze();
+            observed = state.load(Ordering::Relaxed);
         }
     }
 }
@@ -321,13 +261,50 @@ impl<'a, T> Drop for SharedGuard<'a, T> {
 impl<T: fmt::Debug> fmt::Debug for SpinCell<T> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let state = self.state.load(Ordering::Acquire);
-        let readers = state / ONE_READER;
         f.debug_struct("SpinLockCell")
-            .field("state", &format!("{:b}", state))
-            .field("exclusive_locked", &(state & ONE_WRITER == ONE_WRITER))
-            .field("readers_count", &readers)
-            .field("readers_parked", &(state & READERS_PARKED != 0))
-            .field("writers_parked", &(state & WRITERS_PARKED != 0))
+            .field("state", &format_args!("\"{state:b}\""))
+            .field("exclusive_locked", &(state & WRITER_LOCKED != 0))
+            .field("readers_count", &(state & MAX_READERS))
+            .field("readers_parked", &false)
+            .field("writers_parked", &(state & WRITER_WAITING != 0))
             .finish()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Ordering, SpinCell, WRITER_WAITING};
+    use std::mem;
+    use std::sync::{Arc, mpsc};
+    use std::thread;
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn bulk_shared_release_preserves_a_waiting_writer() {
+        let cell = Arc::new(SpinCell::new(0usize));
+        let first = cell.lock_shared();
+        let second = cell.lock_shared();
+        let (finished, received) = mpsc::channel();
+        let writer_cell = Arc::clone(&cell);
+        let writer = thread::spawn(move || {
+            *writer_cell.lock_exclusive() = 42;
+            finished.send(()).unwrap();
+        });
+
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while cell.state.load(Ordering::Relaxed) & WRITER_WAITING == 0 {
+            assert!(Instant::now() < deadline, "writer did not reserve the lock");
+            thread::yield_now();
+        }
+
+        mem::forget(first);
+        mem::forget(second);
+        // Only the two forgotten acquisitions can hold the shared lock here.
+        unsafe { cell.unlock_all_shared() };
+
+        received.recv_timeout(Duration::from_secs(5)).unwrap();
+        writer.join().unwrap();
+        assert!(!cell.is_locked());
+        assert_eq!(*cell.lock_shared(), 42);
     }
 }

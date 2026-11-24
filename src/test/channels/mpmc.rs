@@ -29,6 +29,46 @@ mod tests_mpmc {
         }
     }
 
+    #[test]
+    fn burst_delivers_to_each_receiver_before_close() {
+        use std::cell::Cell;
+        use std::sync::mpsc;
+
+        let chan = Mpmc::<Cell<usize>>::bounded(3);
+        let start = Barrier::new(4);
+        let closed = Barrier::new(4);
+        let (received, messages) = mpsc::channel();
+        thread::scope(|scope| {
+            for _ in 0..3 {
+                let received = received.clone();
+                let chan = &chan;
+                let start = &start;
+                let closed = &closed;
+                scope.spawn(move || {
+                    start.wait();
+                    if let Some(message) = chan.recv() {
+                        received.send(message.get()).unwrap();
+                    }
+                    closed.wait();
+                    assert!(chan.recv().is_none());
+                });
+            }
+            start.wait();
+            for id in 0..3 {
+                chan.send(Cell::new(id)).unwrap();
+            }
+            let results: Result<Vec<_>, _> = (0..3)
+                .map(|_| messages.recv_timeout(Duration::from_secs(5)))
+                .collect();
+            chan.close();
+            chan.close();
+            closed.wait();
+            let mut ids = results.unwrap();
+            ids.sort_unstable();
+            assert_eq!(ids, [0, 1, 2]);
+        });
+    }
+
     // ==================== SEND / RECV BASIC ====================
 
     #[test]
@@ -170,6 +210,36 @@ mod tests_mpmc {
         let result = handle.join().unwrap();
         assert_eq!(result, None);
         assert_eq!(woken.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn concurrent_closes_race_with_receivers_on_an_unused_channel() {
+        let channel = Mpmc::<usize>::new();
+        let start = Arc::new(Barrier::new(6));
+        let (send, receive) = std::sync::mpsc::channel();
+        let mut workers = Vec::new();
+        for _ in 0..3 {
+            let (channel, start, send) = (channel.clone(), start.clone(), send.clone());
+            workers.push(thread::spawn(move || {
+                start.wait();
+                send.send(channel.recv()).unwrap();
+            }));
+        }
+        for _ in 0..2 {
+            let (channel, start) = (channel.clone(), start.clone());
+            workers.push(thread::spawn(move || {
+                start.wait();
+                channel.close();
+                assert_eq!(channel.send(9), Err(9));
+            }));
+        }
+        start.wait();
+        for _ in 0..3 {
+            assert_eq!(receive.recv_timeout(Duration::from_secs(5)).unwrap(), None);
+        }
+        for worker in workers {
+            worker.join().unwrap();
+        }
     }
 
     // ==================== CLONE & REFCOUNT ====================
@@ -483,6 +553,39 @@ mod tests_mpmc {
     }
 
     #[test]
+    fn single_slot_close_races_with_a_refill_and_receiver() {
+        let rounds = if cfg!(miri) { 4 } else { 32 };
+        for _ in 0..rounds {
+            let chan = Mpmc::bounded(1);
+            chan.send(0).unwrap();
+            let start = Barrier::new(3);
+
+            thread::scope(|scope| {
+                let sender = scope.spawn(|| {
+                    start.wait();
+                    chan.send(1)
+                });
+                let receiver = scope.spawn(|| {
+                    start.wait();
+                    std::iter::from_fn(|| chan.recv()).collect::<Vec<_>>()
+                });
+                start.wait();
+                chan.close();
+
+                let received = receiver.join().unwrap();
+                match sender.join().unwrap() {
+                    Ok(()) => assert_eq!(received, [0, 1]),
+                    Err(value) => {
+                        assert_eq!(value, 1);
+                        assert_eq!(received, [0]);
+                    }
+                }
+                assert_eq!(chan.send(2), Err(2));
+            });
+        }
+    }
+
+    #[test]
     fn test_bounded_capacity_with_racing_senders() {
         for _ in 0..64 {
             let chan = Arc::new(Mpmc::bounded(1));
@@ -512,9 +615,9 @@ mod tests_mpmc {
 
     #[test]
     fn test_send_and_close_race_keeps_consistent_state() {
-        for _ in 0..64 {
-            let chan = Arc::new(Mpmc::bounded(1));
-            let barrier = Arc::new(Barrier::new(3));
+        for round in 0..64 {
+            let chan = Arc::new(Mpmc::bounded(round % 2));
+            let barrier = Arc::new(Barrier::new(4));
 
             let sender_chan = chan.clone();
             let sender_barrier = barrier.clone();
@@ -523,17 +626,22 @@ mod tests_mpmc {
                 sender_chan.send(1)
             });
 
-            let closer_chan = chan.clone();
-            let closer_barrier = barrier.clone();
-            let closer = thread::spawn(move || {
-                closer_barrier.wait();
-                closer_chan.close();
-            });
+            let closers: Vec<_> = (0..2)
+                .map(|_| {
+                    let (chan, barrier) = (chan.clone(), barrier.clone());
+                    thread::spawn(move || {
+                        barrier.wait();
+                        chan.close();
+                    })
+                })
+                .collect();
 
             barrier.wait();
 
             let send_result = sender.join().unwrap();
-            closer.join().unwrap();
+            for closer in closers {
+                closer.join().unwrap();
+            }
 
             assert!(chan.send(2).is_err(), "channel accepted sends after close");
 
@@ -551,6 +659,37 @@ mod tests_mpmc {
     }
 
     // ==================== MEMORY SAFETY ====================
+    #[test]
+    fn drop_releases_queued_values_even_after_a_destructor_panics() {
+        struct Value<'a> {
+            count: &'a AtomicUsize,
+            panic: bool,
+        }
+
+        impl Drop for Value<'_> {
+            fn drop(&mut self) {
+                self.count.fetch_add(1, Ordering::Relaxed);
+                assert!(!self.panic, "intentional destructor panic");
+            }
+        }
+
+        let drops = [const { AtomicUsize::new(0) }; 12];
+        let chan = Mpmc::bounded(8);
+        for count in &drops[..8] {
+            assert!(chan.send(Value { count, panic: false }).is_ok());
+        }
+        for _ in 0..4 {
+            drop(chan.try_recv().unwrap());
+        }
+        for (index, count) in drops[8..].iter().enumerate() {
+            assert!(chan.send(Value { count, panic: index == 1 }).is_ok());
+        }
+
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| drop(chan)));
+        assert!(result.is_err());
+        assert!(drops.iter().all(|count| count.load(Ordering::Relaxed) == 1));
+    }
+
 
     #[derive(Clone)]
     #[derive(Debug)]

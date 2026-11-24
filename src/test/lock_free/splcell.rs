@@ -306,6 +306,83 @@ mod tests_spincell {
         assert!(final_val > 0, "Nessuna scrittura avvenuta");
     }
 
+    #[test]
+    fn stress_readers_observe_complete_writes() {
+        const THREADS: usize = 16;
+        const ITERATIONS: usize = 10_000;
+        let cell = SpinCell::new([0usize; 64]);
+        let start = Barrier::new(THREADS);
+
+        thread::scope(|scope| {
+            for worker in 0..THREADS {
+                let (cell, start) = (&cell, &start);
+                scope.spawn(move || {
+                    start.wait();
+                    for iteration in 0..ITERATIONS {
+                        if worker % 4 == 0 {
+                            let mut fields = cell.lock_exclusive();
+                            let next = fields[0] + 1;
+                            fields[..32].fill(next);
+                            if iteration % 127 == 0 {
+                                thread::yield_now();
+                            }
+                            fields[32..].fill(next);
+                        } else {
+                            let fields = cell.lock_shared();
+                            assert!(fields.iter().all(|&field| field == fields[0]));
+                        }
+                    }
+                });
+            }
+        });
+        assert_eq!(*cell.lock_shared(), [THREADS / 4 * ITERATIONS; 64]);
+        assert!(!cell.is_locked());
+    }
+
+    #[test]
+    fn transferred_guards_release_their_acquisition() {
+        let cell = SpinCell::new(vec![3, 5]);
+        thread::scope(|scope| {
+            let mut writer = cell.lock_exclusive();
+            scope.spawn(move || writer.push(7)).join().unwrap();
+
+            let reader = cell.lock_shared();
+            scope
+                .spawn(move || assert_eq!(*reader, [3, 5, 7]))
+                .join()
+                .unwrap();
+        });
+        assert!(!cell.is_locked());
+        assert_eq!(cell.get_shared_locked(), 0);
+        assert_eq!(cell.lock_exclusive().pop(), Some(7));
+    }
+
+    #[test]
+    fn panicking_writer_releases_the_lock_and_payload_drops_once() {
+        struct DropCount<'a>(&'a AtomicUsize);
+
+        impl Drop for DropCount<'_> {
+            fn drop(&mut self) {
+                self.0.fetch_add(1, Ordering::Relaxed);
+            }
+        }
+
+        let drops = AtomicUsize::new(0);
+        let cell = SpinCell::new(vec![DropCount(&drops)]);
+        assert!(
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                let mut writer = cell.lock_exclusive();
+                writer.push(DropCount(&drops));
+                panic!("unwind while owning a write guard");
+            }))
+            .is_err()
+        );
+        assert_eq!(cell.lock_shared().len(), 2);
+        assert_eq!(drops.load(Ordering::Relaxed), 0);
+        drop(cell);
+        assert_eq!(drops.load(Ordering::Relaxed), 2);
+    }
+
     // ==================== FAIRNESS & STARVATION ====================
 
     #[test]

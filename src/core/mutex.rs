@@ -2,8 +2,9 @@ use crate::core::futex::{Futex, futex_wait, futex_wake_all};
 use crate::sync::Backoff;
 use crossbeam_utils::CachePadded;
 use std::fmt;
+use std::sync::OnceLock;
 use std::sync::atomic;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicPtr, AtomicUsize, Ordering};
 
 /// Bitmask-based sync state representation.
 type State = usize;
@@ -38,31 +39,61 @@ fn readers_count(state: State) -> usize {
     }
 }
 
-/// The internal sync structure, reference-counted and futex-aware
-struct InnerMutex {
-    /// Atomic sync state (bitfield)
-    state: CachePadded<AtomicUsize>,
-
-    /// Futex sequence number used for reader wait/wake
-    readers_futex: CachePadded<Futex>,
-
-    /// Futex sequence number used for writer wait/wake
-    writers_futex: CachePadded<Futex>,
-
-    /// Reference counter (atomic), for safe cloning and deallocation
-    ref_count: CachePadded<AtomicUsize>,
+/// Lock state stored at a stable address by its owner.
+#[repr(C)]
+pub(crate) struct RawMutexState {
+    words: CachePadded<LockWords>,
 }
 
-impl InnerMutex {
-    /// Creates a new `InnerMutex` with all fields initialized.
-    fn new() -> Self {
+#[repr(C)]
+struct LockWords {
+    state: AtomicUsize,
+    wait: OnceLock<WaitStorage>,
+}
+
+enum WaitStorage {
+    Boxed(Box<WaitSequences>),
+    Embedded(AtomicPtr<WaitSequences>),
+}
+
+impl WaitStorage {
+    #[inline]
+    fn sequences(&self) -> &WaitSequences {
+        match self {
+            Self::Boxed(wait) => wait,
+            // RawMutex sets this pointer to a sibling field in the same Box.
+            // Borrowing the lock state keeps that entire allocation alive.
+            Self::Embedded(wait) => unsafe { &*wait.load(Ordering::Relaxed) },
+        }
+    }
+}
+
+#[repr(C)]
+struct WaitSequences {
+    readers_futex: CachePadded<Futex>,
+    writers_futex: CachePadded<Futex>,
+}
+
+impl WaitSequences {
+    const fn new() -> Self {
         Self {
-            state: CachePadded::new(AtomicUsize::new(0)),
-            ref_count: CachePadded::new(AtomicUsize::new(1)),
             readers_futex: CachePadded::new(Futex::new(0)),
             writers_futex: CachePadded::new(Futex::new(0)),
         }
     }
+}
+
+#[inline]
+fn wake_waiters(sequence: &Futex) {
+    sequence.fetch_add(1, Ordering::Release);
+    futex_wake_all(sequence);
+}
+
+#[repr(C)]
+struct InnerMutex {
+    core: RawMutexState,
+    wait: WaitSequences,
+    ref_count: CachePadded<AtomicUsize>,
 }
 
 /// Public sync interface
@@ -73,7 +104,7 @@ pub(crate) struct RawMutex {
 
 /// Owns one acquisition, including while unwinding user code.
 pub(crate) struct RawGuard<'a> {
-    lock: &'a RawMutex,
+    lock: &'a RawMutexState,
     exclusive: bool,
 }
 
@@ -96,6 +127,74 @@ impl std::panic::UnwindSafe for RawMutex {}
 impl std::panic::RefUnwindSafe for RawMutex {}
 
 impl RawMutex {
+    /// Creates a new `Mutex` instance (initial ref_count = 1)
+    pub(crate) fn new() -> Self {
+        let ptr = Box::into_raw(Box::new(InnerMutex {
+            core: RawMutexState::new(),
+            wait: WaitSequences::new(),
+            ref_count: CachePadded::new(AtomicUsize::new(1)),
+        }));
+        // Both fields now have stable addresses. The embedded pointer never
+        // escapes the owning allocation and is set before publishing ptr.
+        unsafe {
+            let wait = AtomicPtr::new(&raw mut (*ptr).wait);
+            let core = &(*ptr).core;
+            assert!(core.words.wait.set(WaitStorage::Embedded(wait)).is_ok());
+        }
+        Self { ptr }
+    }
+
+    /// Returns a shared reference to the internal sync data
+    #[inline(always)]
+    fn inner(&self) -> &InnerMutex {
+        unsafe { &*self.ptr }
+    }
+
+    /// Returns the current reference count
+    pub(crate) fn get_ref_count(&self) -> usize {
+        self.inner().ref_count.load(Ordering::Acquire)
+    }
+
+    #[inline]
+    pub(crate) fn core(&self) -> &RawMutexState {
+        &self.inner().core
+    }
+}
+
+impl std::ops::Deref for RawMutex {
+    type Target = RawMutexState;
+
+    #[inline]
+    fn deref(&self) -> &RawMutexState {
+        self.core()
+    }
+}
+
+impl RawMutexState {
+    pub(crate) const fn new() -> Self {
+        Self {
+            words: CachePadded::new(LockWords {
+                state: AtomicUsize::new(UNLOCKED),
+                wait: OnceLock::new(),
+            }),
+        }
+    }
+
+    #[inline]
+    fn prepare_wait_sequences(&self) -> &WaitSequences {
+        self.words
+            .wait
+            .get_or_init(|| WaitStorage::Boxed(Box::new(WaitSequences::new())))
+            .sequences()
+    }
+
+    #[inline]
+    fn wait_sequences(&self) -> &WaitSequences {
+        // A parked bit follows initialization. Synchronize through the
+        // OnceLock because registration uses a relaxed state transition.
+        self.words.wait.wait().sequences()
+    }
+
     #[inline]
     pub(crate) fn shared_guard(&self) -> RawGuard<'_> {
         self.lock_shared();
@@ -125,50 +224,33 @@ impl RawMutex {
             None
         }
     }
-    /// Creates a new `Mutex` instance (initial ref_count = 1)
-    pub(crate) fn new() -> Self {
-        let ptr = Box::into_raw(Box::new(InnerMutex::new()));
-        Self { ptr }
-    }
-
-    /// Returns a shared reference to the internal sync data
-    #[inline(always)]
-    fn inner(&self) -> &InnerMutex {
-        unsafe { &*self.ptr }
-    }
-
-    /// Returns the current reference count
-    pub(crate) fn get_ref_count(&self) -> usize {
-        self.inner().ref_count.load(Ordering::Acquire)
-    }
-
     /// Returns the number of active shared locks (readers)
     pub(crate) fn get_shared_locked(&self) -> usize {
-        readers_count(self.inner().state.load(Ordering::Acquire))
+        readers_count(self.words.state.load(Ordering::Acquire))
     }
 
     /// Returns true if the sync is locked in exclusive (writer) mode
     #[inline]
     pub(crate) fn is_locked_exclusive(&self) -> bool {
-        is_writer_locked(self.inner().state.load(Ordering::Acquire))
+        is_writer_locked(self.words.state.load(Ordering::Acquire))
     }
 
     /// Returns true if there are active readers holding the lock
     #[inline]
     pub(crate) fn is_locked_shared(&self) -> bool {
-        let s = self.inner().state.load(Ordering::Acquire);
+        let s = self.words.state.load(Ordering::Acquire);
         !is_writer_locked(s) && readers_count(s) > 0
     }
 
     /// Returns true if the sync is locked in any mode
     pub(crate) fn is_locked(&self) -> bool {
-        self.inner().state.load(Ordering::Acquire) != UNLOCKED
+        self.words.state.load(Ordering::Acquire) != UNLOCKED
     }
 
     /// Attempts to acquire an exclusive (writer) lock without blocking
     #[inline]
     pub(crate) fn try_lock_exclusive(&self) -> bool {
-        self.inner()
+        self.words
             .state
             .compare_exchange(UNLOCKED, ONE_WRITER, Ordering::Acquire, Ordering::Relaxed)
             .is_ok()
@@ -177,7 +259,7 @@ impl RawMutex {
     /// Acquires the exclusive (writer) lock, blocking if necessary
     pub(crate) fn lock_exclusive(&self) {
         if self
-            .inner()
+            .words
             .state
             .compare_exchange(UNLOCKED, ONE_WRITER, Ordering::Acquire, Ordering::Relaxed)
             .is_err()
@@ -189,7 +271,7 @@ impl RawMutex {
     /// Releases the exclusive lock. Wakes waiting threads if necessary.
     pub(crate) fn unlock_exclusive(&self) {
         if self
-            .inner()
+            .words
             .state
             .compare_exchange(ONE_WRITER, UNLOCKED, Ordering::Release, Ordering::Relaxed)
             .is_err()
@@ -201,14 +283,13 @@ impl RawMutex {
     /// Slow path: handles contention during exclusive lock acquisition
     #[cold]
     fn lock_exclusive_slow(&self) {
-        let inner = self.inner();
         let backoff = Backoff::new();
-        let mut state = inner.state.load(Ordering::Relaxed);
+        let mut state = self.words.state.load(Ordering::Relaxed);
 
         loop {
             while state & ONE_WRITER == 0 {
                 let new_state = (state & READERS_PARKED) | ONE_WRITER;
-                match inner.state.compare_exchange_weak(
+                match self.words.state.compare_exchange_weak(
                     state,
                     new_state,
                     Ordering::Acquire,
@@ -219,14 +300,14 @@ impl RawMutex {
                 }
             }
 
-            // Mark that writers are parked (only once)
+            if state & WRITERS_PARKED == 0 && !backoff.is_completed() {
+                backoff.snooze();
+                continue;
+            }
+            // Publish the queue before a release can see the parked bit.
+            let writers_futex = &self.prepare_wait_sequences().writers_futex;
             if state & WRITERS_PARKED == 0 {
-                if !backoff.is_completed() {
-                    backoff.snooze();
-                    continue;
-                }
-
-                if let Err(e) = inner.state.compare_exchange_weak(
+                if let Err(e) = self.words.state.compare_exchange_weak(
                     state,
                     state | WRITERS_PARKED,
                     Ordering::Relaxed,
@@ -239,26 +320,25 @@ impl RawMutex {
 
             // Wait for a futex signal (i.e., writer release)
             loop {
-                let w_key = inner.writers_futex.load(Ordering::Acquire);
+                let w_key = writers_futex.load(Ordering::Acquire);
 
-                let state = inner.state.load(Ordering::Acquire);
+                let state = self.words.state.load(Ordering::Acquire);
                 if (state & ONE_WRITER == 0) || (state & WRITERS_PARKED == 0) {
                     break;
                 }
 
-                futex_wait(&inner.writers_futex, w_key);
+                futex_wait(writers_futex, w_key);
             }
 
             backoff.reset();
-            state = inner.state.load(Ordering::Relaxed);
+            state = self.words.state.load(Ordering::Relaxed);
         }
     }
 
     /// Slow path: handles release of exclusive lock when threads are waiting
     #[inline]
     fn unlock_exclusive_slow(&self) {
-        let inner = self.inner();
-        let mut state = inner.state.load(Ordering::Relaxed);
+        let mut state = self.words.state.load(Ordering::Relaxed);
         let parked = loop {
             let parked = state & (READERS_PARKED | WRITERS_PARKED);
             let next_state = if parked & WRITERS_PARKED != 0 {
@@ -266,7 +346,7 @@ impl RawMutex {
             } else {
                 UNLOCKED
             };
-            match inner.state.compare_exchange_weak(
+            match self.words.state.compare_exchange_weak(
                 state,
                 next_state,
                 Ordering::Release,
@@ -280,14 +360,12 @@ impl RawMutex {
         if parked & WRITERS_PARKED != 0 {
             // The parked-writer bit is boolean, not a waiter count.
             // Wake every currently parked writer so none are stranded if the winner clears it.
-            inner.writers_futex.fetch_add(1, Ordering::Release);
-            futex_wake_all(&*inner.writers_futex);
+            wake_waiters(&self.wait_sequences().writers_futex);
         }
 
         if parked & READERS_PARKED != 0 && parked & WRITERS_PARKED == 0 {
             // Wake all waiting readers
-            inner.readers_futex.fetch_add(1, Ordering::Release);
-            futex_wake_all(&*inner.readers_futex);
+            wake_waiters(&self.wait_sequences().readers_futex);
         }
     }
 
@@ -300,14 +378,14 @@ impl RawMutex {
     /// Fast path: attempts to increment the reader count
     #[inline(always)]
     fn try_lock_shared_fast(&self) -> bool {
-        let inner = self.inner();
-        let state = inner.state.load(Ordering::Relaxed);
+        let state = self.words.state.load(Ordering::Relaxed);
 
         if let Some(new_state) = state.checked_add(ONE_READER)
             && new_state & ONE_WRITER != ONE_WRITER
             && state & WRITERS_PARKED == 0
         {
-            return inner
+            return self
+                .words
                 .state
                 .compare_exchange(state, new_state, Ordering::Acquire, Ordering::Relaxed)
                 .is_ok();
@@ -319,15 +397,14 @@ impl RawMutex {
     /// Slow path: tries harder to acquire a shared lock under contention
     #[cold]
     fn try_lock_shared_slow(&self) -> bool {
-        let inner = self.inner();
-        let mut state = inner.state.load(Ordering::Relaxed);
+        let mut state = self.words.state.load(Ordering::Relaxed);
 
         while let Some(new_state) = state.checked_add(ONE_READER) {
             if new_state & ONE_WRITER == ONE_WRITER || state & WRITERS_PARKED != 0 {
                 break;
             }
 
-            match inner.state.compare_exchange_weak(
+            match self.words.state.compare_exchange_weak(
                 state,
                 new_state,
                 Ordering::Acquire,
@@ -350,32 +427,30 @@ impl RawMutex {
 
     /// Releases a shared (reader) lock
     pub(crate) fn unlock_shared(&self) {
-        let inner = self.inner();
-        let prev_state = inner.state.fetch_sub(ONE_READER, Ordering::Release);
+        let prev_state = self.words.state.fetch_sub(ONE_READER, Ordering::Release);
 
         // The parked-writer bit is boolean, not a waiter count.
         // Wake every currently parked writer so none are stranded behind a stale bit.
         if readers_count(prev_state) == 1 && (prev_state & WRITERS_PARKED != 0) {
-            inner.writers_futex.fetch_add(1, Ordering::Release);
-            futex_wake_all(&*inner.writers_futex);
+            wake_waiters(&self.wait_sequences().writers_futex);
         }
     }
 
     /// Acquires a shared lock with full contention handling (slow path)
     #[cold]
     fn lock_shared_slow(&self) {
-        let inner = self.inner();
         let backoff = Backoff::new();
 
         loop {
-            let mut state = inner.state.load(Ordering::Relaxed);
+            let mut state = self.words.state.load(Ordering::Relaxed);
 
             while let Some(new_state) = state.checked_add(ONE_READER) {
                 if state & WRITERS_PARKED != 0 || new_state & ONE_WRITER == ONE_WRITER {
                     break;
                 }
 
-                if inner
+                if self
+                    .words
                     .state
                     .compare_exchange_weak(state, new_state, Ordering::Acquire, Ordering::Relaxed)
                     .is_ok()
@@ -383,17 +458,18 @@ impl RawMutex {
                     return;
                 }
 
-                state = inner.state.load(Ordering::Relaxed);
+                state = self.words.state.load(Ordering::Relaxed);
             }
 
-            // Mark that readers are parked
+            if state & READERS_PARKED == 0 && !backoff.is_completed() {
+                backoff.snooze();
+                continue;
+            }
+            // Publish the queue before a release can see the parked bit.
+            let readers_futex = &self.prepare_wait_sequences().readers_futex;
             if state & READERS_PARKED == 0 {
-                if !backoff.is_completed() {
-                    backoff.snooze();
-                    continue;
-                }
-
-                if inner
+                if self
+                    .words
                     .state
                     .compare_exchange_weak(
                         state,
@@ -408,17 +484,20 @@ impl RawMutex {
             }
 
             // Wait for a writer to release
-            let w_key = inner.readers_futex.load(Ordering::Acquire);
+            let w_key = readers_futex.load(Ordering::Acquire);
 
-            // Retry immediately only once the lock is reader-visible again:
-            // no active writer and no queued writer to hand the lock to.
-            let state = inner.state.load(Ordering::Acquire);
-            if state & ONE_WRITER != ONE_WRITER && state & WRITERS_PARKED == 0 {
+            // An intervening writer release can clear the registration we
+            // observed above. A new writer must see a fresh registration
+            // before we can wait for it to wake us.
+            let state = self.words.state.load(Ordering::Acquire);
+            if state & READERS_PARKED == 0
+                || (state & ONE_WRITER != ONE_WRITER && state & WRITERS_PARKED == 0)
+            {
                 backoff.reset();
                 continue;
             }
 
-            futex_wait(&inner.readers_futex, w_key);
+            futex_wait(readers_futex, w_key);
 
             // After waking, always retry from the top
             backoff.reset();
@@ -427,10 +506,8 @@ impl RawMutex {
 
     /// Releases all held shared locks at once (bulk reader release)
     pub(crate) fn unlock_all_shared(&self) {
-        let inner = self.inner();
-
         loop {
-            let state = inner.state.load(Ordering::Acquire);
+            let state = self.words.state.load(Ordering::Acquire);
             let count = readers_count(state);
             if count == 0 {
                 return;
@@ -448,14 +525,14 @@ impl RawMutex {
                 "unlock_all_shared didn't remove all readers"
             );
 
-            if inner
+            if self
+                .words
                 .state
                 .compare_exchange(state, new_state, Ordering::Release, Ordering::Relaxed)
                 .is_ok()
             {
                 if readers_count(new_state) == 0 && (state & WRITERS_PARKED != 0) {
-                    inner.writers_futex.fetch_add(1, Ordering::Release);
-                    futex_wake_all(&*inner.writers_futex);
+                    wake_waiters(&self.wait_sequences().writers_futex);
                 }
                 break;
             }
@@ -464,12 +541,11 @@ impl RawMutex {
 
     /// Downgrades a writer lock to a reader lock without releasing ownership
     pub(crate) fn downgrade(&self) {
-        let inner = self.inner();
-        let mut state = inner.state.load(Ordering::Relaxed);
+        let mut state = self.words.state.load(Ordering::Relaxed);
 
         loop {
             let new_state = (state & !ONE_WRITER) + ONE_READER;
-            match inner.state.compare_exchange(
+            match self.words.state.compare_exchange(
                 state,
                 new_state,
                 Ordering::Release,
@@ -477,8 +553,7 @@ impl RawMutex {
             ) {
                 Ok(_) => {
                     if state & READERS_PARKED != 0 {
-                        inner.readers_futex.fetch_add(1, Ordering::Release);
-                        futex_wake_all(&*inner.readers_futex);
+                        wake_waiters(&self.wait_sequences().readers_futex);
                     }
                     break;
                 }
@@ -517,7 +592,7 @@ impl Default for RawMutex {
 // Implements Debug formatting for inspecting internal state
 impl fmt::Debug for RawMutex {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let state = self.inner().state.load(Ordering::Acquire);
+        let state = self.core().words.state.load(Ordering::Acquire);
         let readers = readers_count(state);
 
         f.debug_struct("Mutex")
@@ -528,5 +603,83 @@ impl fmt::Debug for RawMutex {
             .field("writers_parked", &(state & WRITERS_PARKED != 0))
             .field("ref_count", &self.inner().ref_count.load(Ordering::Acquire))
             .finish()
+    }
+}
+
+#[cfg(test)]
+mod wait_storage_tests {
+    use super::{Ordering, READERS_PARKED, RawMutex, RawMutexState, WRITERS_PARKED, WaitStorage};
+    use std::sync::{Arc, Barrier, mpsc};
+    use std::thread;
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn eager_wait_sequences_live_in_the_raw_mutex_allocation() {
+        let lock = RawMutex::new();
+        assert!(matches!(
+            lock.core().words.wait.get(),
+            Some(WaitStorage::Embedded(_))
+        ));
+        assert!(std::ptr::eq(
+            lock.core().wait_sequences(),
+            &lock.inner().wait
+        ));
+    }
+
+    #[test]
+    fn simultaneous_first_parks_share_queues_through_downgrade_and_drop() {
+        let lock = Arc::new(RawMutexState::new());
+        let owner = lock.exclusive_guard();
+        assert!(lock.words.wait.get().is_none());
+
+        let (completed, results) = mpsc::channel();
+        let start = Arc::new(Barrier::new(5));
+        let workers: Vec<_> = (0..4)
+            .map(|index| {
+                let lock = Arc::clone(&lock);
+                let completed = completed.clone();
+                let start = Arc::clone(&start);
+                thread::spawn(move || {
+                    start.wait();
+                    let guard = if index % 2 == 0 {
+                        lock.shared_guard()
+                    } else {
+                        lock.exclusive_guard()
+                    };
+                    let sequences = std::ptr::from_ref(lock.wait_sequences()).addr();
+                    drop(guard);
+                    let _ = completed.send(sequences);
+                })
+            })
+            .collect();
+        start.wait();
+
+        let both = READERS_PARKED | WRITERS_PARKED;
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while lock.words.state.load(Ordering::Acquire) & both != both {
+            assert!(
+                Instant::now() < deadline,
+                "both waiter classes must register"
+            );
+            thread::yield_now();
+        }
+        assert!(matches!(lock.words.wait.wait(), WaitStorage::Boxed(_)));
+        let sequences = std::ptr::from_ref(lock.wait_sequences()).addr();
+        // The original writer acquisition is converted into a shared one.
+        std::mem::forget(owner);
+        lock.downgrade();
+        lock.unlock_shared();
+
+        for _ in 0..4 {
+            assert_eq!(
+                results.recv_timeout(Duration::from_secs(5)).unwrap(),
+                sequences
+            );
+        }
+        for worker in workers {
+            worker.join().unwrap();
+        }
+        assert_eq!(Arc::strong_count(&lock), 1);
+        drop(lock);
     }
 }

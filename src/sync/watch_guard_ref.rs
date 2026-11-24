@@ -1,6 +1,6 @@
 use super::guard_lock::GuardLock;
 use crate::core::serial::SerialMutex;
-use crate::sync::RawMutex;
+use crate::sync::{RawMutex, RawMutexState};
 use std::any::{Any, TypeId};
 use std::fmt::{Debug, Formatter};
 use std::marker::PhantomData;
@@ -21,7 +21,7 @@ unsafe impl<T: ?Sized + Sync> Send for WatchGuardRef<'_, T> {}
 
 impl<'mutex, T: ?Sized> WatchGuardRef<'mutex, T> {
     ///create a new WatchGuard from a &mut T and AnyRef
-    pub(crate) fn new(ptr: &'mutex T, lock: *const RawMutex) -> WatchGuardRef<'mutex, T> {
+    pub(crate) fn new(ptr: &'mutex T, lock: *const RawMutexState) -> WatchGuardRef<'mutex, T> {
         Self {
             data: ptr,
             lock: GuardLock::shared(lock),

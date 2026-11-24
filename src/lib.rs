@@ -22,6 +22,10 @@ pub mod sync;
 pub mod core;
 
 pub mod lock_free;
+#[cfg(doctest)]
+#[doc = include_str!("../docs/examples.md")]
+mod guide_examples {}
+
 #[cfg(test)]
 mod test;
 

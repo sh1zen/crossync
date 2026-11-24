@@ -1,17 +1,27 @@
 use super::guard_lock::GuardLock;
 use crate::core::serial::SerialMutex;
-use crate::sync::RawMutex;
+use crate::sync::{RawMutex, RawMutexState};
 use std::any::{Any, TypeId};
 use std::fmt::{Debug, Formatter};
 use std::marker::PhantomData;
 use std::mem::ManuallyDrop;
+use std::num::NonZeroUsize;
 use std::ops::{Deref, DerefMut};
+use std::ptr::NonNull;
 
-/// used as wrapper for a pointer to a reference
+const SERIAL_TAG: usize = 1;
+const _: () = {
+    assert!(align_of::<RawMutexState>() >= 2);
+    assert!(align_of::<SerialMutex>() >= 2);
+};
+
+/// Exclusive access to a value until the guard is dropped.
 #[must_use = "if unused the Mutex will immediately unlock"]
 pub struct WatchGuardMut<'a, T: ?Sized> {
     data: *mut T,
-    lock: GuardLock,
+    // Both backend pointers are aligned. The low bit identifies SerialMutex,
+    // leaving a word free for the optional array storage pin.
+    lock: NonNull<()>,
     protection: *const RawMutex,
     marker: PhantomData<&'a mut T>,
 }
@@ -20,56 +30,68 @@ unsafe impl<T: ?Sized + Sync> Sync for WatchGuardMut<'_, T> {}
 unsafe impl<T: ?Sized + Send> Send for WatchGuardMut<'_, T> {}
 
 impl<'mutex, T: ?Sized> WatchGuardMut<'mutex, T> {
-    ///create a new WatchGuard from a &mut T and AnyRef
-    pub(crate) fn new(ptr: *mut T, lock: *const RawMutex) -> WatchGuardMut<'mutex, T> {
+    // The caller already holds the writer and keeps the initialized value alive.
+    #[inline]
+    pub(crate) fn new(ptr: *mut T, lock: &'mutex RawMutexState) -> Self {
         Self {
             data: ptr,
-            lock: GuardLock::exclusive(lock),
+            lock: NonNull::from(lock).cast(),
             protection: std::ptr::null(),
             marker: PhantomData,
         }
     }
 
     #[inline]
-    pub(crate) fn serial(ptr: *mut T, lock: *const SerialMutex) -> Self {
+    pub(crate) fn serial(ptr: *mut T, lock: &'mutex SerialMutex) -> Self {
+        let lock = NonNull::from(lock)
+            .cast()
+            .map_addr(|addr| NonZeroUsize::new(addr.get() | SERIAL_TAG).unwrap());
         Self {
             data: ptr,
-            lock: GuardLock::serial_write(lock),
+            lock,
             protection: std::ptr::null(),
             marker: PhantomData,
         }
     }
 
     #[inline]
-    pub(crate) fn protect(mut self, lock: *const RawMutex) -> Self {
+    pub(crate) fn protect(mut self, lock: &'mutex RawMutex) -> Self {
+        debug_assert!(self.serial_lock().is_some());
         self.protection = lock;
         self
     }
 
     pub fn is_locked(&self) -> bool {
-        unsafe { self.lock.is_locked() }
+        if let Some(lock) = self.serial_lock() {
+            lock.is_write_locked()
+        } else {
+            unsafe {
+                self.lock
+                    .cast::<RawMutexState>()
+                    .as_ref()
+                    .is_locked_exclusive()
+            }
+        }
+    }
+
+    #[inline]
+    fn serial_lock(&self) -> Option<&SerialMutex> {
+        if self.lock.addr().get() & SERIAL_TAG == 0 {
+            return None;
+        }
+        let lock = self.lock.as_ptr().map_addr(|addr| addr & !SERIAL_TAG);
+        // The serial constructor tags a borrowed, aligned SerialMutex.
+        Some(unsafe { &*lock.cast::<SerialMutex>() })
     }
 }
 
 impl<'mutex, T: Sized> WatchGuardMut<'mutex, T> {
-    /// Attempts to downcast the inner value to a specific type `U`.
+    /// Converts an exclusive guard over a `Box<dyn Any>` into a guard over its
+    /// payload. A type mismatch returns the original guard.
     ///
     /// # Safety
-    /// This function is **highly unsafe** and should only be used under very specific circumstances:
-    /// 1. The `WatchGuard` must have been constructed over a `Box::new(pointer)` stored as `Box<dyn Any>`.
-    /// 2. The type stored inside the `Box` must actually match the requested type `U`.
-    /// 3. Violating these assumptions can lead to undefined behavior, including invalid memory access or data corruption.
-    ///
-    /// # Usage Notes
-    /// - This is **not a general-purpose downcast**. It only works when the inner data is a `Box<dyn Any>`
-    ///   because it relies on raw pointer dereferencing to access the inner value.
-    /// - `downcast_ref` returns `Some(WatchGuardRef<'mutex, U>)` if the type matches, otherwise `None`.
-    /// - The caller must ensure that the original `Box<dyn Any>` is valid for the lifetime `'mutex`.
-    /// - Cloning of the internal lock is done to maintain guard semantics safely.
-    ///
-    /// # Usage case
-    /// - To decapsulate an internal value stored as `Box<dyn Any>` and access it as a concrete type.
-    /// - Safely preserves lock/guard semantics while exposing the inner value.
+    /// The input guard must retain exclusive access to the boxed value and
+    /// keep it alive for the lifetime of the returned guard.
     pub unsafe fn downcast<U: Any>(
         this: WatchGuardMut<'mutex, T>,
     ) -> Result<WatchGuardMut<'mutex, U>, WatchGuardMut<'mutex, T>>
@@ -113,14 +135,14 @@ impl<T: ?Sized> Deref for WatchGuardMut<'_, T> {
     type Target = T;
 
     fn deref(&self) -> &T {
-        debug_assert!(unsafe { self.lock.is_locked() });
+        debug_assert!(self.is_locked());
         unsafe { &*self.data }
     }
 }
 
 impl<T: ?Sized> DerefMut for WatchGuardMut<'_, T> {
     fn deref_mut(&mut self) -> &mut T {
-        debug_assert!(unsafe { self.lock.is_locked() });
+        debug_assert!(self.is_locked());
         unsafe { &mut *self.data }
     }
 }
@@ -128,11 +150,19 @@ impl<T: ?Sized> DerefMut for WatchGuardMut<'_, T> {
 impl<T: ?Sized> Drop for WatchGuardMut<'_, T> {
     #[inline]
     fn drop(&mut self) {
-        unsafe {
-            self.lock.unlock();
+        if let Some(lock) = self.serial_lock() {
+            lock.unlock_write();
+            // The slot and its futex can be freed after the pin is released.
             if !self.protection.is_null() {
-                (*self.protection).unlock_shared();
+                unsafe { (*self.protection).unlock_shared() };
             }
+        } else {
+            unsafe {
+                self.lock
+                    .cast::<RawMutexState>()
+                    .as_ref()
+                    .unlock_exclusive()
+            };
         }
     }
 }
@@ -148,9 +178,13 @@ where
 
 impl<'a, T: Debug> Debug for WatchGuardMut<'a, T> {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        let lock = self.serial_lock().map_or_else(
+            || GuardLock::exclusive(self.lock.cast::<RawMutexState>().as_ptr()),
+            |lock| GuardLock::serial_write(lock),
+        );
         f.debug_struct("WatchGuardMut")
             .field("data", &self.data)
-            .field("lock", &self.lock)
+            .field("lock", &lock)
             .finish()
     }
 }

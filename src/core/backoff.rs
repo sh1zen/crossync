@@ -134,6 +134,12 @@ impl Backoff {
         self.step.get() >= self.spin_limit
     }
 
+    /// Returns true after the first scheduler yield in a `snooze` sequence.
+    #[inline]
+    pub(crate) fn has_yielded(&self) -> bool {
+        self.step.get() > self.spin_limit + 1
+    }
+
     #[inline]
     pub(crate) fn cpu_relax(mut counter: u32) {
         if counter >= 10 {

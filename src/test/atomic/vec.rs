@@ -59,6 +59,262 @@ mod tests_atomic_vec {
     }
 
     #[test]
+    fn large_aligned_values_survive_reservation_and_reuse() {
+        #[repr(align(2048))]
+        struct Large {
+            tracked: Tracked,
+            bytes: [u8; 1024],
+        }
+
+        drop(AtomicVec::<Large>::with_capacity(128));
+        let live = Arc::new(AtomicUsize::new(0));
+        let vec = AtomicVec::with_capacity(128);
+        let value = |id| Large {
+            tracked: Tracked::new(id, live.clone()),
+            bytes: [id as u8; 1024],
+        };
+        vec.push_batch((0..95).map(value));
+        for (id, value) in vec.pop_batch(63).into_iter().enumerate() {
+            assert_eq!(value.tracked.id, id);
+            assert!(value.bytes.iter().all(|&byte| byte == id as u8));
+        }
+        assert_eq!(live.load(Ordering::SeqCst), 32);
+
+        vec.reset_with(64, || value(100));
+        vec.for_each(|value| {
+            assert_eq!((value as *const Large).addr() % 2048, 0);
+            assert_eq!(value.tracked.id, 100);
+            assert_eq!(value.bytes[1023], 100);
+        });
+        assert_eq!(live.load(Ordering::SeqCst), 64);
+        drop(vec);
+        assert_eq!(live.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn large_reservation_is_released_after_initializer_panics() {
+        use std::panic::{AssertUnwindSafe, catch_unwind};
+
+        #[repr(align(1024))]
+        struct Large(Tracked);
+
+        let live = Arc::new(AtomicUsize::new(0));
+        let mut index = 0;
+        let result = catch_unwind(AssertUnwindSafe(|| {
+            AtomicVec::init_with(128, || {
+                assert!(index < 32, "intentional initializer panic");
+                let value = Large(Tracked::new(index, live.clone()));
+                index += 1;
+                value
+            })
+        }));
+        assert!(result.is_err());
+        assert_eq!(index, 32);
+        assert_eq!(live.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn search_uses_live_offsets_while_another_thread_appends() {
+        use std::cell::Cell;
+
+        let vec: AtomicVec<_> = (0..70).map(Cell::new).collect();
+        assert_eq!(vec.pop_batch(30).len(), 30);
+        thread::scope(|scope| {
+            let writer = scope.spawn(|| vec.push_batch((70..100).map(Cell::new)));
+            assert_eq!(vec.index_of(&Cell::new(31)), Some(1));
+            assert_eq!(vec.index_of(&Cell::new(62)), Some(32));
+            assert!(!vec.contains(&Cell::new(29)));
+            writer.join().unwrap();
+        });
+        assert_eq!(vec.index_of(&Cell::new(99)), Some(69));
+        assert!(vec.contains(&Cell::new(99)));
+        assert_eq!(vec.drain().len(), 70);
+        assert_eq!(vec.index_of(&Cell::new(99)), None);
+    }
+
+    #[test]
+    fn remove_and_reverse_preserve_values_across_blocks() {
+        use std::collections::VecDeque;
+
+        let live = Arc::new(AtomicUsize::new(0));
+        let vec: AtomicVec<_> = (0..1100).map(|id| Tracked::new(id, live.clone())).collect();
+        drop(vec.pop_batch(30));
+        let mut expected: VecDeque<_> = (30..1100).collect();
+        assert!(vec.remove(expected.len()).is_none());
+
+        for index in [30, 0, 62, expected.len() - 4] {
+            assert_eq!(
+                vec.remove(index).unwrap().id,
+                expected.remove(index).unwrap()
+            );
+        }
+        vec.reverse();
+        expected.make_contiguous().reverse();
+        vec.push(Tracked::new(1100, live.clone()));
+        expected.push_back(1100);
+        assert!(vec.drain().into_iter().map(|value| value.id).eq(expected));
+
+        vec.push_batch((0..4).map(|id| Tracked::new(id, live.clone())));
+        vec.reverse();
+        assert!(
+            vec.drain()
+                .into_iter()
+                .map(|value| value.id)
+                .eq((0..4).rev())
+        );
+        drop(vec);
+        assert_eq!(live.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn drain_and_batch_pop_share_values_with_a_concurrent_producer() {
+        let count = if cfg!(miri) { 192 } else { 4096 };
+        let live = Arc::new(AtomicUsize::new(0));
+        let vec: AtomicVec<_> = (0..count)
+            .map(|id| Tracked::new(id, live.clone()))
+            .collect();
+        let start = Barrier::new(3);
+        let (drained, batch) = thread::scope(|scope| {
+            let drain = scope.spawn(|| {
+                start.wait();
+                vec.drain()
+            });
+            let pop = scope.spawn(|| {
+                start.wait();
+                vec.pop_batch(64)
+            });
+            start.wait();
+            vec.push_batch((count..count * 2).map(|id| Tracked::new(id, live.clone())));
+            (drain.join().unwrap(), pop.join().unwrap())
+        });
+
+        let mut ids: Vec<_> = drained
+            .into_iter()
+            .chain(batch)
+            .chain(vec.drain())
+            .map(|v| v.id)
+            .collect();
+        ids.sort_unstable();
+        assert!(ids.into_iter().eq(0..count * 2));
+        drop(vec);
+        assert_eq!(live.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn single_and_batch_consumers_share_blocks_with_multiple_producers() {
+        let per_writer = if cfg!(miri) { 124 } else { 4096 };
+        let live = Arc::new(AtomicUsize::new(0));
+        let vec = AtomicVec::with_capacity(2 * per_writer);
+        let pending_writers = AtomicUsize::new(2);
+        let start = Barrier::new(5);
+
+        let mut seen = thread::scope(|scope| {
+            for writer in 0..2 {
+                let (vec, start, pending_writers, live) = (&vec, &start, &pending_writers, &live);
+                scope.spawn(move || {
+                    start.wait();
+                    let first = writer * per_writer;
+                    vec.push_batch(
+                        (first..first + per_writer).map(|id| Tracked::new(id, live.clone())),
+                    );
+                    pending_writers.fetch_sub(1, Ordering::Release);
+                });
+            }
+
+            let readers: Vec<_> = [0, 5, 65]
+                .into_iter()
+                .map(|width| {
+                    let (vec, start, pending_writers) = (&vec, &start, &pending_writers);
+                    scope.spawn(move || {
+                        start.wait();
+                        let mut ids = Vec::new();
+                        loop {
+                            let writers_active = pending_writers.load(Ordering::Acquire) != 0;
+                            let previous = ids.len();
+                            if width == 0 {
+                                ids.extend(vec.pop().into_iter().map(|value| value.id));
+                            } else {
+                                ids.extend(vec.pop_batch(width).into_iter().map(|value| value.id));
+                            }
+                            if ids.len() == previous {
+                                if !writers_active {
+                                    break;
+                                }
+                                thread::yield_now();
+                            }
+                        }
+                        for writer in 0..2 {
+                            assert!(
+                                ids.iter()
+                                    .filter(|&&id| id / per_writer == writer)
+                                    .is_sorted()
+                            );
+                        }
+                        ids
+                    })
+                })
+                .collect();
+
+            readers
+                .into_iter()
+                .flat_map(|reader| reader.join().unwrap())
+                .collect::<Vec<_>>()
+        });
+
+        seen.sort_unstable();
+        assert!(seen.into_iter().eq(0..2 * per_writer));
+        assert!(vec.as_vec().is_empty());
+        assert_eq!(live.load(Ordering::SeqCst), 0);
+        vec.push(Tracked::new(0, live.clone()));
+        drop(vec);
+        assert_eq!(live.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn reset_destructor_panic_leaves_the_suffix_at_a_block_boundary() {
+        use std::panic::{AssertUnwindSafe, catch_unwind};
+
+        struct Value(usize);
+        impl Drop for Value {
+            fn drop(&mut self) {
+                assert_ne!(self.0, 30, "intentional destructor panic");
+            }
+        }
+
+        let vec = AtomicVec::with_capacity(96);
+        vec.push_batch((0..97).map(Value));
+        let outcome = catch_unwind(AssertUnwindSafe(|| vec.reset_with(1, || Value(100))));
+        assert!(outcome.is_err());
+        assert_eq!(vec.len(), 66);
+        assert!(vec.as_vec().into_iter().map(|value| value.0).eq(31..97));
+        assert!(vec.is_empty());
+    }
+
+    #[test]
+    fn reset_initializer_panic_preserves_the_new_prefix() {
+        use std::panic::{AssertUnwindSafe, catch_unwind};
+
+        let live = Arc::new(AtomicUsize::new(0));
+        let vec: AtomicVec<_> = (0..97).map(|id| Tracked::new(id, live.clone())).collect();
+        let mut next = 0;
+        let result = catch_unwind(AssertUnwindSafe(|| {
+            vec.reset_with(100, || {
+                assert!(next < 62, "intentional initializer panic");
+                let value = Tracked::new(next, live.clone());
+                next += 1;
+                value
+            });
+        }));
+
+        assert!(result.is_err());
+        assert_eq!(vec.len(), 62);
+        assert_eq!(live.load(Ordering::SeqCst), 62);
+        assert!(vec.as_vec().into_iter().map(|value| value.id).eq(0..62));
+        assert!(vec.is_empty());
+        assert_eq!(live.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
     fn test_default_trait() {
         let vec: AtomicVec<String> = AtomicVec::default();
         assert!(vec.is_empty());

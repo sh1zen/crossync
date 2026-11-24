@@ -1,7 +1,8 @@
 mod tests_atomic_buffer {
     use crate::atomic::AtomicBuffer;
-    use std::sync::atomic::{AtomicUsize, Ordering};
-    use std::sync::{Arc, Barrier};
+    use std::panic::{AssertUnwindSafe, catch_unwind};
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    use std::sync::{Arc, Barrier, Mutex};
     use std::thread;
 
     // ==================== HELPERS ====================
@@ -36,6 +37,56 @@ mod tests_atomic_buffer {
         unsafe {
             drop(Box::from_raw(ptr));
         }
+    }
+
+    #[test]
+    fn wrapped_buffer_drops_every_box_in_physical_order_after_panic() {
+        struct Value<'a> {
+            id: usize,
+            drops: &'a Mutex<Vec<usize>>,
+        }
+
+        impl Drop for Value<'_> {
+            fn drop(&mut self) {
+                self.drops.lock().unwrap().push(self.id);
+                assert_ne!(self.id, 9, "intentional destructor panic");
+            }
+        }
+
+        let drops = Mutex::new(Vec::new());
+        let buffer = AtomicBuffer::with_capacity(8);
+        for id in 0..8 {
+            assert!(
+                buffer
+                    .push_box(Box::new(Value { id, drops: &drops }))
+                    .is_ok()
+            );
+        }
+        for id in 0..6 {
+            assert_eq!(buffer.pop_box().unwrap().id, id);
+        }
+        for id in 8..10 {
+            assert!(
+                buffer
+                    .push_box(Box::new(Value { id, drops: &drops }))
+                    .is_ok()
+            );
+        }
+        assert!(catch_unwind(AssertUnwindSafe(|| drop(buffer))).is_err());
+        assert_eq!(*drops.lock().unwrap(), [0, 1, 2, 3, 4, 5, 8, 9, 6, 7]);
+    }
+
+    #[test]
+    fn single_slot_drop_releases_its_box() {
+        let live = Arc::new(AtomicUsize::new(0));
+        let buffer = AtomicBuffer::with_capacity(1);
+        assert!(
+            buffer
+                .push_box(Box::new(Tracked::new(0, live.clone())))
+                .is_ok()
+        );
+        drop(buffer);
+        assert_eq!(live.load(Ordering::SeqCst), 0);
     }
 
     // ==================== CONSTRUCTION ====================
@@ -133,6 +184,104 @@ mod tests_atomic_buffer {
         }
 
         assert!(buffer.pop().is_none());
+    }
+
+    #[test]
+    fn eager_drain_preserves_fifo_across_batches_and_ring_wrap() {
+        let buffer = AtomicBuffer::with_capacity(128);
+        let live = Arc::new(AtomicUsize::new(0));
+        for id in 0..112 {
+            assert!(
+                buffer
+                    .push_box(Box::new(Tracked::new(id, live.clone())))
+                    .is_ok()
+            );
+        }
+        // Dropping the lazy drain must leave the rest of the queue in place.
+        for (id, ptr) in buffer.drain_all().take(96).enumerate() {
+            assert_eq!(unsafe { Box::from_raw(ptr) }.id, id);
+        }
+        for id in 112..184 {
+            assert!(
+                buffer
+                    .push_box(Box::new(Tracked::new(id, live.clone())))
+                    .is_ok()
+            );
+        }
+
+        let values = buffer.drain_to_vec();
+        assert_eq!(values.len(), 88);
+        for (id, ptr) in (96..184).zip(values) {
+            assert_eq!(unsafe { Box::from_raw(ptr) }.id, id);
+        }
+        assert!(buffer.drain_to_vec().is_empty());
+        assert_eq!(live.load(Ordering::Relaxed), 0);
+    }
+
+    #[test]
+    fn eager_drain_and_pop_transfer_each_box_once_under_contention() {
+        let items = if cfg!(miri) { 12 } else { 1000 };
+        for cap in [1, 4, 64] {
+            let buffer = AtomicBuffer::with_capacity(cap);
+            let live = Arc::new(AtomicUsize::new(0));
+            let done = AtomicBool::new(false);
+            let start = Barrier::new(4);
+            let mut received = thread::scope(|scope| {
+                let producer = |first: usize| {
+                    start.wait();
+                    for id in first..first + items {
+                        let mut value = Box::new(Tracked::new(id, live.clone()));
+                        while let Err(returned) = buffer.push_box(value) {
+                            value = returned;
+                            thread::yield_now();
+                        }
+                    }
+                };
+                let first = scope.spawn(move || producer(0));
+                let second = scope.spawn(move || producer(items));
+                let drainer = scope.spawn(|| {
+                    let mut ids = Vec::new();
+                    start.wait();
+                    loop {
+                        let finished = done.load(Ordering::Acquire);
+                        let values = buffer.drain_to_vec();
+                        if values.is_empty() && finished {
+                            return ids;
+                        }
+                        ids.extend(
+                            values
+                                .into_iter()
+                                .map(|ptr| unsafe { Box::from_raw(ptr) }.id),
+                        );
+                        thread::yield_now();
+                    }
+                });
+                let popper = scope.spawn(|| {
+                    let mut ids = Vec::new();
+                    start.wait();
+                    loop {
+                        let finished = done.load(Ordering::Acquire);
+                        if let Some(value) = buffer.pop_box() {
+                            ids.push(value.id);
+                        } else if finished {
+                            return ids;
+                        } else {
+                            thread::yield_now();
+                        }
+                    }
+                });
+                first.join().unwrap();
+                second.join().unwrap();
+                done.store(true, Ordering::Release);
+                let mut ids = drainer.join().unwrap();
+                ids.extend(popper.join().unwrap());
+                ids
+            });
+            received.sort_unstable();
+            assert!(received.into_iter().eq(0..items * 2), "capacity {cap}");
+            assert!(buffer.pop_box().is_none());
+            assert_eq!(live.load(Ordering::Relaxed), 0);
+        }
     }
 
     // ==================== CLONE ====================

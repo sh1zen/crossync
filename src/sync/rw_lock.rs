@@ -1,22 +1,23 @@
-use crate::sync::{RawMutex, WatchGuardMut, WatchGuardRef};
+use crate::sync::{RawMutexState, WatchGuardMut, WatchGuardRef};
 use crossbeam_utils::CachePadded;
 use std::cell::UnsafeCell;
 use std::fmt::{Debug, Formatter};
 use std::sync::atomic;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-/// A thread-safe container with exclusive & shared locks.
+// Keep the hot lock at the handle address. Put the payload last so its
+// alignment never forces a second alignment gap after it.
+#[repr(C)]
 pub(super) struct InnerRwLock<T> {
-    mutex: RawMutex,
+    mutex: RawMutexState,
     ref_count: CachePadded<AtomicUsize>,
     data: UnsafeCell<T>,
 }
 
 impl<T> InnerRwLock<T> {
-    /// Creates a new `InnerMutex` with all fields initialized.
     fn new(val: T) -> Self {
         Self {
-            mutex: RawMutex::new(),
+            mutex: RawMutexState::new(),
             ref_count: CachePadded::new(AtomicUsize::new(1)),
             data: UnsafeCell::new(val),
         }

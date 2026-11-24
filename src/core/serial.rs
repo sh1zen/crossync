@@ -127,7 +127,9 @@ impl SerialMutex {
                 assert!(state & COUNT != COUNT, "Atomic reader count overflow");
                 state + 1
             } else {
-                if !backoff.is_completed() {
+                // Keep the short-contention spin budget and give the owner
+                // one scheduler yield before registering for a wake.
+                if !backoff.has_yielded() {
                     backoff.snooze();
                     continue;
                 }
@@ -229,5 +231,55 @@ impl fmt::Debug for SerialMutex {
         f.debug_struct("SerialMutex")
             .field("state", &self.state.load(Ordering::Relaxed))
             .finish()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{SerialMutex, WAIT};
+    use std::sync::atomic::Ordering;
+    use std::sync::{Arc, mpsc};
+    use std::thread;
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn registered_waiters_progress_after_a_transferred_writer_releases() {
+        const WAITERS: usize = 4;
+        let lock = Arc::new(SerialMutex::new());
+        let writer = lock.write_guard();
+        let (done_tx, done_rx) = mpsc::channel();
+        let waiters: Vec<_> = (0..WAITERS)
+            .map(|index| {
+                let lock = Arc::clone(&lock);
+                let done = done_tx.clone();
+                thread::spawn(move || {
+                    let guard = if index % 2 == 0 {
+                        lock.read_guard()
+                    } else {
+                        lock.write_guard()
+                    };
+                    drop(guard);
+                    done.send(()).unwrap();
+                })
+            })
+            .collect();
+        drop(done_tx);
+
+        let started = Instant::now();
+        while lock.state.load(Ordering::Acquire) & WAIT == 0 {
+            assert!(started.elapsed() < Duration::from_secs(5));
+            thread::yield_now();
+        }
+        thread::scope(|scope| {
+            scope.spawn(move || drop(writer));
+        });
+
+        for _ in 0..WAITERS {
+            done_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        }
+        for waiter in waiters {
+            waiter.join().unwrap();
+        }
+        assert!(lock.try_write_guard().is_some());
     }
 }

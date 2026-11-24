@@ -1,5 +1,6 @@
 mod tests_atomic_array {
     use crate::atomic::AtomicArray;
+    use std::panic::{AssertUnwindSafe, catch_unwind};
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
     use std::sync::{Arc, Barrier};
     use std::thread;
@@ -34,6 +35,93 @@ mod tests_atomic_array {
                 panic!("Double free detected for id {}", self.id);
             }
         }
+    }
+
+    #[test]
+    fn initializer_panic_drops_the_prefix_and_preserves_existing_storage() {
+        let live = Arc::new(AtomicUsize::new(0));
+        let array = AtomicArray::init_with(1, || Tracked::new(99, live.clone()));
+        for reset in [false, true] {
+            let mut index = 0;
+            let initializer = || {
+                assert!(index < 3, "intentional initializer panic");
+                let value = Tracked::new(index, live.clone());
+                index += 1;
+                value
+            };
+            let result = catch_unwind(AssertUnwindSafe(|| {
+                if reset {
+                    array.reset_with(8, initializer).unwrap();
+                } else {
+                    drop(AtomicArray::init_with(8, initializer));
+                }
+            }));
+            assert!(result.is_err());
+            assert_eq!(index, 3);
+            assert_eq!(live.load(Ordering::SeqCst), 1);
+            assert_eq!(array.len(), 1);
+            assert_eq!(array.capacity(), 1);
+            assert_eq!(array.with(0, |value| value.id), Some(99));
+        }
+        drop(array);
+        assert_eq!(live.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn large_partial_initialization_drops_values_and_leaves_spare_slots_usable() {
+        #[repr(align(2048))]
+        struct Large(Tracked);
+
+        let live = Arc::new(AtomicUsize::new(0));
+        let result = catch_unwind(AssertUnwindSafe(|| {
+            let mut index = 0;
+            AtomicArray::init_with(8, || {
+                assert!(index < 3, "intentional initializer panic");
+                let value = Large(Tracked::new(index, live.clone()));
+                index += 1;
+                value
+            })
+        }));
+        assert!(result.is_err());
+        assert_eq!(live.load(Ordering::SeqCst), 0);
+
+        let array: AtomicArray<_> = (0..3)
+            .map(|id| Large(Tracked::new(id, live.clone())))
+            .collect();
+        assert!(array.push(Large(Tracked::new(3, live.clone()))).is_ok());
+        assert_eq!(array.with(3, |value| value.0.id), Some(3));
+        drop(array);
+        assert_eq!(live.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn sparse_array_drop_continues_after_a_destructor_panics() {
+        struct Value<'a> {
+            count: &'a AtomicUsize,
+            panic: bool,
+        }
+
+        impl Drop for Value<'_> {
+            fn drop(&mut self) {
+                self.count.fetch_add(1, Ordering::SeqCst);
+                assert!(!self.panic, "intentional destructor panic");
+            }
+        }
+
+        let drops = [const { AtomicUsize::new(0) }; 3];
+        let array = AtomicArray::with_capacity(4096);
+        for (index, count) in drops.iter().enumerate() {
+            assert!(
+                array
+                    .push(Value {
+                        count,
+                        panic: index == 1
+                    })
+                    .is_ok()
+            );
+        }
+        assert!(catch_unwind(AssertUnwindSafe(|| drop(array))).is_err());
+        assert!(drops.iter().all(|count| count.load(Ordering::SeqCst) == 1));
     }
 
     // ==================== CONSTRUCTION ====================

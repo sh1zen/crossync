@@ -1,9 +1,57 @@
 #[cfg(test)]
 mod tests_watch_guard_mut {
+    use crate::atomic::AtomicArray;
     use crate::sync::{RwLock, WatchGuardMut};
     use std::any::Any;
+    use std::panic::{AssertUnwindSafe, catch_unwind};
     use std::sync::{Arc, Barrier};
     use std::thread;
+
+    #[test]
+    fn downcast_keeps_array_storage_pinned_on_success_and_failure() {
+        let array = AtomicArray::init_with(1, || Box::new(1usize) as Box<dyn Any>);
+        let guard = array.get_mut(0).unwrap();
+        let guard = unsafe { WatchGuardMut::downcast::<String>(guard) }.unwrap_err();
+        assert!(
+            catch_unwind(AssertUnwindSafe(|| array.reset_with(1, || Box::new(2usize)))).is_err()
+        );
+
+        let mut guard = unsafe { WatchGuardMut::downcast::<usize>(guard) }.unwrap();
+        *guard = 3;
+        assert!(
+            catch_unwind(AssertUnwindSafe(|| array.reset_with(1, || Box::new(2usize)))).is_err()
+        );
+        drop(guard);
+
+        assert_eq!(array.get(0).unwrap().downcast_ref::<usize>(), Some(&3));
+        assert_eq!(array.reset_with(1, || Box::new(2usize)), Ok(1));
+    }
+
+    #[test]
+    fn writer_unwind_releases_the_lock_and_array_pin() {
+        let lock = RwLock::new(0);
+        assert!(
+            catch_unwind(AssertUnwindSafe(|| {
+                let mut guard = lock.lock_exclusive();
+                *guard = 1;
+                panic!("while holding the raw writer");
+            }))
+            .is_err()
+        );
+        assert_eq!(*lock.try_lock().unwrap(), 1);
+
+        let array = AtomicArray::init_with(1, || 0);
+        assert!(
+            catch_unwind(AssertUnwindSafe(|| {
+                let mut guard = array.get_mut(0).unwrap();
+                *guard = 1;
+                panic!("while holding the serial writer and storage pin");
+            }))
+            .is_err()
+        );
+        assert_eq!(*array.get_mut(0).unwrap(), 1);
+        assert_eq!(array.reset_with(1, || 2), Ok(1));
+    }
 
     // ==================== BASIC FUNCTIONALITY ====================
 

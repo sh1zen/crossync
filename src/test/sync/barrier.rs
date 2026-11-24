@@ -324,6 +324,49 @@ mod tests_barrier {
     }
 
     #[test]
+    fn disabled_barrier_can_be_reenabled_by_release() {
+        let single = Barrier::with_capacity(0, 1);
+        single.wait();
+        assert_eq!(single.count(), 0);
+        single.release();
+        single.wait();
+        assert_eq!(single.count(), 1);
+
+        let reusable = Barrier::with_capacity(0, 2);
+        reusable.wait();
+        reusable.release();
+        thread::scope(|scope| {
+            scope.spawn(|| reusable.wait());
+            reusable.wait();
+        });
+        assert_eq!(reusable.count(), 2);
+    }
+
+    #[test]
+    fn repeated_manual_releases_let_waiters_leave_their_original_phase() {
+        use std::sync::mpsc;
+
+        let barrier = Barrier::with_capacity(4, 2);
+        let worker_barrier = barrier.clone();
+        let (send, receive) = mpsc::channel();
+        let worker = thread::spawn(move || {
+            worker_barrier.wait();
+            send.send(()).unwrap();
+        });
+        assert!(crate::core::scondvar::SCondVar::wait_until(
+            Duration::from_secs(5),
+            || barrier.count() == 3,
+        ));
+
+        for _ in 0..16 {
+            barrier.release();
+        }
+        receive.recv_timeout(Duration::from_secs(5)).unwrap();
+        worker.join().unwrap();
+        assert_eq!(barrier.count(), 2);
+    }
+
+    #[test]
     fn test_large_capacity() {
         let barrier = Barrier::with_capacity(100, 0);
         assert_eq!(barrier.count(), 100);
@@ -395,6 +438,30 @@ mod tests_barrier {
         t4.join().unwrap();
 
         assert_eq!(counter.load(Ordering::SeqCst), 22);
+    }
+
+    #[test]
+    fn reusable_phases_publish_participants_relaxed_writes() {
+        for participants in [2, 4, 8] {
+            let barrier = Barrier::with_capacity(participants, participants);
+            let values: Vec<_> = (0..participants).map(|_| AtomicUsize::new(0)).collect();
+            let rounds = if cfg!(miri) { 6 } else { 128 };
+            thread::scope(|scope| {
+                for id in 0..participants {
+                    let (barrier, values) = (&barrier, &values);
+                    scope.spawn(move || {
+                        for phase in 1..=rounds {
+                            values[id].store(phase, Ordering::Relaxed);
+                            barrier.wait();
+                            for value in values {
+                                assert_eq!(value.load(Ordering::Relaxed), phase);
+                            }
+                            barrier.wait();
+                        }
+                    });
+                }
+            });
+        }
     }
 
     // ==================== SYNCHRONIZATION GUARANTEE ====================

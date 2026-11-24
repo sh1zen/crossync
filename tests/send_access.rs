@@ -1,10 +1,10 @@
 use crossync::atomic::{Atomic, AtomicArray, AtomicBuffer, AtomicCell, AtomicHashMap, AtomicVec};
-use crossync::sync::{WatchGuardMut, WatchGuardRef};
+use crossync::sync::{RwLock, WatchGuardMut, WatchGuardRef};
 use std::cell::{Cell, RefCell};
 use std::hash::{BuildHasher, Hash, Hasher};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, OnceLock, Weak, mpsc};
+use std::sync::{Arc, Barrier, OnceLock, Weak, mpsc};
 use std::thread;
 use std::time::Duration;
 
@@ -271,6 +271,135 @@ fn exclusive_cell_guard_can_transfer_ownership_to_another_thread() {
 }
 
 #[test]
+fn raw_guards_keep_storage_live_across_thread_transfer_and_clone_drop() {
+    struct Value {
+        writes: usize,
+        drops: Arc<AtomicUsize>,
+    }
+
+    impl Drop for Value {
+        fn drop(&mut self) {
+            self.drops.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+
+    let drops = Arc::new(AtomicUsize::new(0));
+    let lock = RwLock::new(Value {
+        writes: 0,
+        drops: Arc::clone(&drops),
+    });
+    let clone = lock.clone();
+    let mut writer = lock.lock_exclusive();
+    thread::scope(|scope| {
+        scope.spawn(move || {
+            drop(clone);
+            writer.writes += 1;
+        });
+    });
+
+    let reader = lock.lock_shared();
+    assert!(lock.try_lock().is_none());
+    thread::scope(|scope| {
+        scope.spawn(move || assert_eq!(reader.writes, 1));
+    });
+
+    assert!(lock.try_lock().is_some());
+    assert_eq!(drops.load(Ordering::Relaxed), 0);
+    drop(lock);
+    assert_eq!(drops.load(Ordering::Relaxed), 1);
+}
+
+#[test]
+fn transferred_array_writer_releases_waiters_and_storage_pin() {
+    const WAITERS: usize = 4;
+    let (finished_tx, finished_rx) = mpsc::channel();
+    let scenario = thread::spawn(move || {
+        let array = AtomicArray::init_with(1, || Cell::new(0usize));
+        let mut guard = array.get_mut(0).unwrap();
+        *guard.get_mut() = 1;
+        thread::scope(|scope| {
+            let (release_tx, release_rx) = mpsc::channel();
+            scope.spawn(move || {
+                release_rx.recv().unwrap();
+                drop(guard);
+            });
+
+            let (ready_tx, ready_rx) = mpsc::channel();
+            for _ in 0..WAITERS {
+                let ready = ready_tx.clone();
+                let array = &array;
+                scope.spawn(move || {
+                    ready.send(()).unwrap();
+                    let mut guard = array.get_mut(0).unwrap();
+                    assert_ne!(*guard.get_mut(), 0);
+                    *guard.get_mut() += 1;
+                });
+            }
+            for _ in 0..WAITERS {
+                ready_rx.recv().unwrap();
+            }
+
+            let (reset_tx, reset_rx) = mpsc::channel();
+            let array = &array;
+            scope.spawn(move || {
+                array.reset_with(1, || Cell::new(100)).unwrap();
+                reset_tx.send(()).unwrap();
+            });
+            let reset_before_release = reset_rx.recv_timeout(Duration::from_millis(10));
+            release_tx.send(()).unwrap();
+            assert_eq!(reset_before_release, Err(mpsc::RecvTimeoutError::Timeout));
+            reset_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        });
+        assert!((100..=100 + WAITERS).contains(&array.get(0).unwrap().get()));
+        finished_tx.send(()).unwrap();
+    });
+    // Bound the test even if a lost wake leaves a scoped worker blocked.
+    finished_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+    scenario.join().unwrap();
+}
+
+#[test]
+fn readers_finish_across_successive_raw_writer_handoffs() {
+    const WORKERS: usize = 4;
+    let rounds = if cfg!(miri) { 64 } else { 25_000 };
+    let lock = RwLock::new(0);
+    let start = Arc::new(Barrier::new(WORKERS));
+    let (done_tx, done_rx) = mpsc::channel();
+    let workers: Vec<_> = (0..WORKERS)
+        .map(|worker| {
+            let (lock, start, done) = (lock.clone(), Arc::clone(&start), done_tx.clone());
+            thread::spawn(move || {
+                start.wait();
+                if worker == 0 {
+                    for value in 1..=rounds {
+                        let mut guard = lock.lock_exclusive();
+                        *guard = value;
+                        if value % 128 == 0 {
+                            thread::yield_now();
+                        }
+                    }
+                } else {
+                    let mut previous = 0;
+                    for _ in 0..rounds {
+                        let current = *lock.lock_shared();
+                        assert!(current >= previous);
+                        previous = current;
+                    }
+                }
+                done.send(()).unwrap();
+            })
+        })
+        .collect();
+    for _ in 0..WORKERS {
+        done_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+    }
+    for worker in workers {
+        worker.join().unwrap();
+    }
+    assert_eq!(*lock.lock_shared(), rounds);
+}
+
+#[test]
 fn atomic_store_drops_replaced_values_after_unlocking() {
     #[derive(Clone)]
     struct Value {
@@ -308,29 +437,34 @@ fn atomic_store_drops_replaced_values_after_unlocking() {
         .with(|replacement| assert_eq!(replacement.id, 2));
 }
 
+#[derive(Default)]
+struct Identity(u64);
+
+impl Hasher for Identity {
+    fn write(&mut self, _: &[u8]) {
+        unreachable!();
+    }
+
+    fn write_usize(&mut self, value: usize) {
+        self.0 = value as u64;
+    }
+
+    fn finish(&self) -> u64 {
+        self.0
+    }
+}
+
 #[test]
 fn map_clear_waits_without_closing_the_shard_reader_gate() {
-    #[derive(Default)]
-    struct Identity(u64);
-    impl Hasher for Identity {
-        fn write(&mut self, _: &[u8]) {
-            unreachable!();
-        }
-        fn write_usize(&mut self, value: usize) {
-            self.0 = value as u64;
-        }
-        fn finish(&self) -> u64 {
-            self.0
-        }
-    }
     let map = AtomicHashMap::with_capacity_hasher_and_shard_amount(
-        16,
+        4096,
         std::hash::BuildHasherDefault::<Identity>::default(),
         2,
     );
     map.insert(0usize, Cell::new(1));
     map.insert(1usize, Cell::new(2)); // same shard, different bucket
     let guard = map.get(&1).unwrap();
+    assert!(catch_unwind(AssertUnwindSafe(|| map.clear())).is_err());
     let (start_tx, start_rx) = mpsc::channel();
     let (done_tx, done_rx) = mpsc::channel();
     thread::scope(|scope| {
@@ -348,6 +482,231 @@ fn map_clear_waits_without_closing_the_shard_reader_gate() {
         done_rx.recv_timeout(Duration::from_secs(5)).unwrap();
     });
     assert!(map.is_empty());
+    assert_eq!(map.capacity(), 4096);
+    assert_eq!(map.insert(1, Cell::new(3)), None);
+    assert_eq!(map.remove(&1).unwrap().get(), 3);
+}
+
+#[test]
+fn map_clear_detects_a_guard_on_a_later_shard() {
+    let map = AtomicHashMap::with_capacity_hasher_and_shard_amount(
+        250,
+        std::hash::BuildHasherDefault::<Identity>::default(),
+        2,
+    );
+    let later = 1usize << (usize::BITS - 8);
+    for key in [0, 125, 63, 64, 124, later] {
+        map.insert(key, Box::new(key));
+    }
+    // Exercise the index across word boundaries and a collision chain.
+    assert_eq!(*map.remove(&0).unwrap(), 0);
+    assert_eq!(*map.remove(&64).unwrap(), 64);
+    assert_eq!(map.insert(64, Box::new(64)), None);
+
+    let late_guard = map.get_mut(&later).unwrap();
+    let (ready, held) = mpsc::channel();
+    thread::scope(|scope| {
+        scope.spawn(|| {
+            let early_guard = map.get(&125).unwrap();
+            ready.send(()).unwrap();
+            assert_eq!(**map.get(&later).unwrap(), later);
+            assert_eq!(**early_guard, 125);
+        });
+        held.recv().unwrap();
+        let outcome = catch_unwind(AssertUnwindSafe(|| map.clear()));
+        drop(late_guard);
+        assert!(outcome.is_err());
+    });
+    assert_eq!(map.len(), 5);
+    map.clear();
+    assert!(map.is_empty());
+    for key in [0, 125, 63, 64, 124, later] {
+        assert!(map.get(&key).is_none());
+    }
+}
+
+#[test]
+fn array_snapshot_unpins_before_dropping_partial_clones() {
+    use std::rc::{Rc, Weak};
+
+    struct Element {
+        owner: Weak<AtomicArray<Element>>,
+        id: usize,
+    }
+
+    impl Clone for Element {
+        fn clone(&self) -> Self {
+            assert_eq!(self.id, 0, "intentional clone panic");
+            Self {
+                owner: self.owner.clone(),
+                id: 2,
+            }
+        }
+    }
+
+    impl Drop for Element {
+        fn drop(&mut self) {
+            if self.id == 2 {
+                let array = self.owner.upgrade().unwrap();
+                array
+                    .reset_with(1, || Element {
+                        owner: Weak::new(),
+                        id: 3,
+                    })
+                    .unwrap();
+            }
+        }
+    }
+
+    let array = Rc::new(AtomicArray::with_capacity(2));
+    for id in 0..2 {
+        assert!(
+            array
+                .push(Element {
+                    owner: Rc::downgrade(&array),
+                    id
+                })
+                .is_ok()
+        );
+    }
+    assert!(catch_unwind(AssertUnwindSafe(|| array.as_vec())).is_err());
+    assert_eq!(array.len(), 1);
+    assert_eq!(array.get(0).unwrap().id, 3);
+}
+
+#[test]
+fn map_remove_and_replace_drop_keys_after_unlocking() {
+    use std::borrow::Borrow;
+    use std::hash::{Hash, Hasher};
+    use std::rc::{Rc, Weak};
+
+    struct Key {
+        id: usize,
+        map: Weak<AtomicHashMap<Key, usize>>,
+        expected: Option<usize>,
+    }
+
+    impl PartialEq for Key {
+        fn eq(&self, other: &Self) -> bool {
+            self.id == other.id
+        }
+    }
+
+    impl Eq for Key {}
+
+    impl Hash for Key {
+        fn hash<H: Hasher>(&self, hasher: &mut H) {
+            self.id.hash(hasher);
+        }
+    }
+
+    impl Borrow<usize> for Key {
+        fn borrow(&self) -> &usize {
+            &self.id
+        }
+    }
+
+    impl Drop for Key {
+        fn drop(&mut self) {
+            if let Some(map) = self.map.upgrade() {
+                assert_eq!(map.with(&self.id, |value| *value), self.expected);
+                // A write also checks that the shard gate was released.
+                map.clear();
+            }
+        }
+    }
+
+    let map = Rc::new(AtomicHashMap::new());
+    let key = |id, expected| Key {
+        id,
+        map: Rc::downgrade(&map),
+        expected,
+    };
+    assert_eq!(map.insert(key(7, None), 1), None);
+    assert_eq!(map.remove(&7), Some(1));
+    assert!(map.is_empty());
+
+    // Replace retains the original key. Use an inert original key so only
+    // the incoming key's destructor reenters during the subsequent clear.
+    assert_eq!(
+        map.insert(
+            Key {
+                id: 8,
+                map: Weak::new(),
+                expected: None
+            },
+            3
+        ),
+        None
+    );
+    assert_eq!(map.insert(key(8, Some(4)), 4), Some(3));
+    assert!(map.is_empty());
+}
+
+#[test]
+fn map_clear_and_final_drop_release_chains_after_a_destructor_panics() {
+    struct Value<'a> {
+        drops: &'a AtomicUsize,
+        panic: bool,
+    }
+
+    impl Drop for Value<'_> {
+        fn drop(&mut self) {
+            self.drops.fetch_add(1, Ordering::SeqCst);
+            assert!(!self.panic, "intentional destructor panic");
+        }
+    }
+
+    for clear in [true, false] {
+        let drops = [const { AtomicUsize::new(0) }; 4];
+        let count = |index: usize| drops[index].load(Ordering::SeqCst);
+        let mut map = Some(AtomicHashMap::with_capacity_hasher_and_shard_amount(
+            16,
+            std::hash::BuildHasherDefault::<Identity>::default(),
+            2,
+        ));
+        let other_shard = 1usize << (usize::BITS - 8);
+        for (index, key) in [0, 8, 1, other_shard].into_iter().enumerate() {
+            map.as_ref().unwrap().insert(
+                key,
+                Value {
+                    drops: &drops[index],
+                    panic: index == 1,
+                },
+            );
+        }
+
+        let result = catch_unwind(AssertUnwindSafe(|| {
+            if clear {
+                map.as_ref().unwrap().clear();
+            } else {
+                drop(map.take());
+            }
+        }));
+        assert!(result.is_err());
+        assert!((0..3).all(|index| count(index) == 1));
+
+        if let Some(map) = map {
+            assert_eq!(map.len(), 1);
+            assert!(map.contains_key(&other_shard));
+            assert!(!map.contains_key(&8));
+            assert_eq!(count(3), 0);
+            assert!(
+                map.insert(
+                    8,
+                    Value {
+                        drops: &drops[1],
+                        panic: false
+                    }
+                )
+                .is_none()
+            );
+            map.clear();
+            assert!(map.is_empty());
+            assert_eq!(count(1), 2);
+        }
+        assert_eq!(count(3), 1);
+    }
 }
 
 #[test]
