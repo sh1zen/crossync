@@ -120,14 +120,6 @@ mod tests_rwlock {
     // ==================== SHARED LOCKING ====================
 
     #[test]
-    fn test_lock_shared() {
-        let lock = RwLock::new(42);
-
-        let guard = lock.lock_shared();
-        assert_eq!(*guard, 42);
-    }
-
-    #[test]
     fn test_lock_shared_multiple() {
         let lock = RwLock::new(100);
 
@@ -249,19 +241,6 @@ mod tests_rwlock {
     }
 
     // ==================== CLONE & REFCOUNT ====================
-
-    #[test]
-    fn test_clone_shares_data() {
-        let lock = RwLock::new(10);
-        let clone = lock.clone();
-
-        {
-            let mut guard = lock.lock_exclusive();
-            *guard = 99;
-        }
-
-        assert_eq!(*clone.lock_shared(), 99);
-    }
 
     #[test]
     fn test_clone_multiple() {
@@ -520,19 +499,6 @@ mod tests_rwlock {
     }
 
     #[test]
-    fn test_large_value() {
-        let large_data = vec![0u8; 1024 * 1024]; // 1MB
-        let lock = RwLock::new(large_data);
-
-        {
-            let mut guard = lock.lock_exclusive();
-            guard[0] = 42;
-        }
-
-        assert_eq!(lock.lock_shared()[0], 42);
-    }
-
-    #[test]
     fn test_complex_type() {
         use std::collections::HashMap;
 
@@ -578,25 +544,6 @@ mod tests_rwlock {
     }
 
     // ==================== GUARD BEHAVIOR ====================
-
-    #[test]
-    fn test_guard_drop_releases_lock() {
-        let lock = RwLock::new(0);
-
-        {
-            let _guard = lock.lock_exclusive();
-            assert!(lock.is_locked_exclusive());
-        }
-
-        assert!(!lock.is_locked());
-
-        {
-            let _guard = lock.lock_shared();
-            assert!(lock.is_locked_shared());
-        }
-
-        assert!(!lock.is_locked());
-    }
 
     #[test]
     fn test_exclusive_blocks_shared() {

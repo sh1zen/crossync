@@ -1,5 +1,5 @@
 use crate::{BATCH, FAST, Report, SIZE, case};
-use crossbeam_channel::{Receiver, Sender};
+use crossbeam_channel::{Receiver, Sender, TrySendError};
 use crossync::channels::mpmc::Mpmc;
 use std::hint::black_box;
 
@@ -26,17 +26,6 @@ pub fn run(report: &mut Report) {
     case!(component, "bounded", "one-slot channel, construct and drop", repeat(BATCH),
         || () => |_, _| Mpmc::<usize>::bounded(1),
         "Crossbeam channel", || () => |_, _| crossbeam_channel::bounded::<usize>(1));
-    case!(component, "bounded + send + try_recv + drop", "one-slot channel, full lifecycle", repeat(BATCH),
-    || () => |_, i| {
-        let channel = black_box(Mpmc::bounded(1));
-        channel.send(i).unwrap();
-        channel.try_recv().unwrap()
-    },
-    "Crossbeam channel", || () => |_, i| {
-        let (tx, rx) = black_box(crossbeam_channel::bounded(1));
-        tx.try_send(i).unwrap();
-        rx.try_recv().unwrap()
-    });
     case!(component, "send + try_recv", "unbounded channel, first value", batch(BATCH),
     Mpmc::new => |a, i| { a.send(i).unwrap(); a.try_recv().unwrap() },
     "Crossbeam channel", crossbeam_channel::unbounded => |(tx, rx), i| {
@@ -53,13 +42,16 @@ pub fn run(report: &mut Report) {
         Mpmc::new => |a, i| a.send(i).unwrap(),
         "Crossbeam try_send", crossbeam_channel::unbounded => |(tx, _), i| tx.try_send(i).unwrap());
     case!(component, "send", "bounded channel full, return unsent value", repeat(FAST),
-        || { let a = Mpmc::bounded(1); a.send(0usize).unwrap(); a } =>
-            |a, i| a.send(i).unwrap_err(),
-        "Crossbeam try_send", || {
-            let (tx, rx) = crossbeam_channel::bounded(1);
-            tx.try_send(0usize).unwrap();
-            (tx, rx)
-        } => |(tx, _), i| tx.try_send(i).unwrap_err().into_inner());
+    || { let a = Mpmc::bounded(1); a.send(0usize).unwrap(); a } =>
+        |a, i| a.send(i).unwrap_err(),
+    "Crossbeam try_send", || {
+        let (tx, rx) = crossbeam_channel::bounded(1);
+        tx.try_send(0usize).unwrap();
+        (tx, rx)
+    } => |(tx, _), i| match tx.try_send(i) {
+        Err(TrySendError::Full(value)) => value,
+        result => panic!("expected a full open channel, got {result:?}"),
+    });
     case!(component, "try_recv", "queued value", batch(BATCH),
         populated => |a, _| a.try_recv().unwrap(),
         "Crossbeam channel", beam_populated => |(_, rx), _| rx.try_recv().unwrap());

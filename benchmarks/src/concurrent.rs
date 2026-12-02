@@ -1,4 +1,4 @@
-use crate::{FAST, Report, SIZE};
+use crate::{FAST, Report, SIZE, collections::locked_pop_batch, latency::Clock};
 use crossbeam_queue::{ArrayQueue, SegQueue};
 use crossbeam_utils::atomic::AtomicCell as BeamCell;
 use crossync::atomic::{Atomic, AtomicArray, AtomicBuffer, AtomicCell, AtomicHashMap, AtomicVec};
@@ -58,6 +58,7 @@ fn append<const SAMPLE: bool>(writers: usize, push: impl Fn(usize) + Sync) -> f6
         }) / APPENDS as f64;
     }
 
+    let clock = Clock::calibrated();
     let samples: Vec<_> = (0..writers)
         .map(|_| Mutex::new(Vec::with_capacity(count.div_ceil(SAMPLE_INTERVAL))))
         .collect();
@@ -67,21 +68,18 @@ fn append<const SAMPLE: bool>(writers: usize, push: impl Fn(usize) + Sync) -> f6
         let mut next_sample = first + worker;
         for value in first..first + count {
             if value == next_sample {
-                let start = Instant::now();
-                push(value);
-                local.push(start.elapsed());
+                clock.sample(&mut local, || push(value));
                 next_sample += SAMPLE_INTERVAL;
             } else {
                 push(value);
             }
         }
     });
-    let mut samples: Vec<_> = samples
+    let samples = samples
         .into_iter()
         .flat_map(|local| local.into_inner().unwrap())
         .collect();
-    samples.sort_unstable();
-    samples[(samples.len() * 99).div_ceil(100) - 1].as_secs_f64() * 1e6
+    clock.p99_micros(samples)
 }
 
 fn four_workers(op: impl Fn(usize, usize) + Sync) -> f64 {
@@ -173,9 +171,12 @@ fn atomic_values(report: &mut Report) {
             ("std Mutex", &|| {
                 let value = Mutex::new(0usize);
                 let time = four_workers(|_, _| {
-                    let mut guard = value.lock().unwrap();
-                    let old = *guard;
-                    *guard += 1;
+                    let old = {
+                        let mut guard = value.lock().unwrap();
+                        let old = *guard;
+                        *guard += 1;
+                        old
+                    };
                     black_box(old);
                 });
                 assert_eq!(value.into_inner().unwrap(), FAST);
@@ -202,10 +203,9 @@ fn atomic_values(report: &mut Report) {
             ("std Mutex", &|| {
                 let value = Mutex::new(0usize);
                 four_workers(|worker, i| {
-                    black_box(std::mem::replace(
-                        &mut *value.lock().unwrap(),
-                        worker * PER_THREAD + i,
-                    ));
+                    let old =
+                        std::mem::replace(&mut *value.lock().unwrap(), worker * PER_THREAD + i);
+                    black_box(old);
                 })
             }),
         ],
@@ -213,31 +213,56 @@ fn atomic_values(report: &mut Report) {
 }
 
 fn collections(report: &mut Report) {
+    fn update_slots(increment: impl Fn(usize) + Sync, value_at: impl Fn(usize) -> usize) -> f64 {
+        const SLOTS_PER_WORKER: usize = SIZE / THREADS;
+        let elapsed = four_workers(|worker, i| {
+            increment(worker * SLOTS_PER_WORKER + i % SLOTS_PER_WORKER);
+        });
+        for index in 0..SIZE {
+            let visits = (PER_THREAD - index % SLOTS_PER_WORKER).div_ceil(SLOTS_PER_WORKER);
+            assert_eq!(value_at(index), visits);
+        }
+        elapsed
+    }
+
     report.component("AtomicArray").measure(
         "get_mut",
         "4 writers, disjoint initialized slots",
         &|| {
             let array = AtomicArray::init_with(SIZE, || 0usize);
-            four_workers(|worker, i| {
-                *array
-                    .get_mut(worker * (SIZE / THREADS) + i % (SIZE / THREADS))
-                    .unwrap() += 1;
-            })
+            update_slots(
+                |index| *array.get_mut(index).unwrap() += 1,
+                |index| *array.get(index).unwrap(),
+            )
         },
         &[
             ("std RwLock<Vec>", &|| {
                 let array = StdLock::new(vec![0usize; SIZE]);
-                four_workers(|worker, i| {
-                    array.write().unwrap()[worker * (SIZE / THREADS) + i % (SIZE / THREADS)] += 1;
-                })
+                update_slots(
+                    |index| *array.write().unwrap().get_mut(index).unwrap() += 1,
+                    |index| *array.read().unwrap().get(index).unwrap(),
+                )
             }),
             ("std Vec<Mutex>", &|| {
                 let values: Vec<_> = (0..SIZE).map(|_| Mutex::new(0usize)).collect();
-                four_workers(|worker, i| {
-                    *values[worker * (SIZE / THREADS) + i % (SIZE / THREADS)]
-                        .lock()
-                        .unwrap() += 1;
-                })
+                update_slots(
+                    |index| *values[index].lock().unwrap() += 1,
+                    |index| *values[index].lock().unwrap(),
+                )
+            }),
+            ("parking_lot RwLock<Vec>", &|| {
+                let array = parking_lot::RwLock::new(vec![0usize; SIZE]);
+                update_slots(
+                    |index| *array.write().get_mut(index).unwrap() += 1,
+                    |index| *array.read().get(index).unwrap(),
+                )
+            }),
+            ("parking_lot Vec<Mutex>", &|| {
+                let values: Vec<_> = (0..SIZE).map(|_| parking_lot::Mutex::new(0usize)).collect();
+                update_slots(
+                    |index| *values[index].lock() += 1,
+                    |index| *values[index].lock(),
+                )
             }),
         ],
     );
@@ -287,6 +312,28 @@ fn collections(report: &mut Report) {
         ],
     );
     fifo_batches(report);
+    map_replace(report);
+}
+
+fn map_replace(report: &mut Report) {
+    fn measure(
+        get: impl Fn(usize) -> usize + Sync,
+        insert: impl Fn(usize, usize) -> Option<usize> + Sync,
+    ) -> f64 {
+        let elapsed = four_workers(|worker, i| {
+            let key = (i / 2 + worker * 13) % SIZE;
+            if i % 2 == 0 {
+                black_box(get(key));
+            } else {
+                black_box(insert(key, key + SIZE));
+            }
+        });
+        for key in 0..SIZE {
+            assert_eq!(get(key), key + SIZE);
+        }
+        elapsed
+    }
+
     report.component("AtomicHashMap").measure(
         "get + insert",
         "4 threads, 50% lookup and 50% replace, 256 keys",
@@ -295,14 +342,10 @@ fn collections(report: &mut Report) {
             for key in 0..SIZE {
                 map.insert(key, key);
             }
-            four_workers(|worker, i| {
-                let key = (i / 2 + worker * 13) % SIZE;
-                if i % 2 == 0 {
-                    black_box(*map.get(&key).unwrap());
-                } else {
-                    black_box(map.insert(key, i));
-                }
-            })
+            measure(
+                |key| *map.get(&key).unwrap(),
+                |key, value| map.insert(key, value),
+            )
         },
         &[
             ("DashMap (64 shards)", &|| {
@@ -310,25 +353,17 @@ fn collections(report: &mut Report) {
                 for key in 0..SIZE {
                     map.insert(key, key);
                 }
-                four_workers(|worker, i| {
-                    let key = (i / 2 + worker * 13) % SIZE;
-                    if i % 2 == 0 {
-                        black_box(*map.get(&key).unwrap());
-                    } else {
-                        black_box(map.insert(key, i));
-                    }
-                })
+                measure(
+                    |key| *map.get(&key).unwrap(),
+                    |key, value| map.insert(key, value),
+                )
             }),
             ("std RwLock<HashMap>", &|| {
                 let map = StdLock::new((0..SIZE).map(|i| (i, i)).collect::<HashMap<_, _>>());
-                four_workers(|worker, i| {
-                    let key = (i / 2 + worker * 13) % SIZE;
-                    if i % 2 == 0 {
-                        black_box(map.read().unwrap()[&key]);
-                    } else {
-                        black_box(map.write().unwrap().insert(key, i));
-                    }
-                })
+                measure(
+                    |key| *map.read().unwrap().get(&key).unwrap(),
+                    |key, value| map.write().unwrap().insert(key, value),
+                )
             }),
         ],
     );
@@ -340,13 +375,27 @@ fn fifo_batches(report: &mut Report) {
     const VALUES: usize = THREADS * PER_WORKER * BATCH;
 
     fn pop_batches(pop: impl Fn() -> Vec<usize> + Sync) -> f64 {
-        parallel(THREADS, |_| {
+        let outputs: [_; THREADS] =
+            std::array::from_fn(|_| Mutex::new(Vec::with_capacity(PER_WORKER)));
+        let elapsed = parallel(THREADS, |worker| {
+            let mut output = outputs[worker].lock().unwrap();
             for _ in 0..PER_WORKER {
-                let batch = pop();
-                assert_eq!(batch.len(), BATCH);
-                black_box(batch);
+                output.push(pop());
             }
-        }) / (THREADS * PER_WORKER) as f64
+        });
+        let mut seen = vec![false; VALUES];
+        for batch in outputs
+            .into_iter()
+            .flat_map(|output| output.into_inner().unwrap())
+        {
+            assert_eq!(batch.len(), BATCH);
+            assert!(batch.is_sorted());
+            for value in batch {
+                assert!(!std::mem::replace(&mut seen[value], true));
+            }
+        }
+        assert!(seen.into_iter().all(|delivered| delivered));
+        elapsed / (THREADS * PER_WORKER) as f64
     }
 
     report.component("AtomicVec").measure_in(
@@ -359,23 +408,12 @@ fn fifo_batches(report: &mut Report) {
             assert!(queue.is_empty());
             time
         },
-        &[
-            ("std Mutex<VecDeque>", &|| {
-                let queue = Mutex::new((0..VALUES).collect::<VecDeque<_>>());
-                let time = pop_batches(|| queue.lock().unwrap().drain(..BATCH).collect());
-                assert!(queue.into_inner().unwrap().is_empty());
-                time
-            }),
-            ("Crossbeam SegQueue", &|| {
-                let queue = SegQueue::new();
-                for value in 0..VALUES {
-                    queue.push(value);
-                }
-                let time = pop_batches(|| (0..BATCH).map(|_| queue.pop().unwrap()).collect());
-                assert!(queue.is_empty());
-                time
-            }),
-        ],
+        &[("std Mutex<VecDeque>", &|| {
+            let queue = Mutex::new((0..VALUES).collect::<VecDeque<_>>());
+            let time = pop_batches(|| locked_pop_batch(&queue, BATCH));
+            assert!(queue.into_inner().unwrap().is_empty());
+            time
+        })],
     );
 }
 
@@ -497,22 +535,6 @@ fn coordination(report: &mut Report) {
             }),
         ],
     );
-    report.component("SpinCell").measure(
-        "lock_shared",
-        "4 readers, one shared usize",
-        &|| {
-            let lock = SpinCell::new(0usize);
-            four_workers(|_, _| {
-                black_box(*lock.lock_shared());
-            })
-        },
-        &[("spin RwLock", &|| {
-            let lock = spin::RwLock::new(0usize);
-            four_workers(|_, _| {
-                black_box(*lock.read());
-            })
-        })],
-    );
     for participants in [2, THREADS, 8] {
         report.component("Barrier").measure_in(
             "wait",
@@ -525,7 +547,7 @@ fn coordination(report: &mut Report) {
             &[("std Barrier", &|| {
                 let barrier = StdBarrier::new(participants);
                 barrier_phases(participants, || {
-                    black_box(barrier.wait());
+                    barrier.wait();
                 })
             })],
         );
@@ -599,17 +621,21 @@ fn barrier_phases(participants: usize, wait: impl Fn() + Sync) -> f64 {
 }
 
 fn handoff(send: impl Fn(usize) + Sync, recv: impl Fn() -> usize + Sync) -> f64 {
-    parallel(2, |worker| {
+    let received = Mutex::new(Vec::with_capacity(MESSAGES));
+    let elapsed = parallel(2, |worker| {
         if worker == 0 {
             for value in 0..MESSAGES {
                 send(value);
             }
         } else {
-            for expected in 0..MESSAGES {
-                assert_eq!(recv(), expected);
+            let mut output = received.lock().unwrap();
+            for _ in 0..MESSAGES {
+                output.push(recv());
             }
         }
-    }) / MESSAGES as f64
+    });
+    assert!(received.into_inner().unwrap().into_iter().eq(0..MESSAGES));
+    elapsed / MESSAGES as f64
 }
 
 fn multi_handoff(send: impl Fn(usize) + Sync, recv: impl Fn() -> usize + Sync) -> f64 {

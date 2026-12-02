@@ -1,6 +1,6 @@
-use super::guard_lock::GuardLock;
 use crate::core::serial::SerialMutex;
-use crate::sync::{RawMutex, RawMutexState};
+use crate::core::storage_pin::StoragePin;
+use crate::sync::RawMutexState;
 use std::any::{Any, TypeId};
 use std::fmt::{Debug, Formatter};
 use std::marker::PhantomData;
@@ -22,7 +22,7 @@ pub struct WatchGuardMut<'a, T: ?Sized> {
     // Both backend pointers are aligned. The low bit identifies SerialMutex,
     // leaving a word free for the optional array storage pin.
     lock: NonNull<()>,
-    protection: *const RawMutex,
+    protection: *const StoragePin,
     marker: PhantomData<&'a mut T>,
 }
 
@@ -55,9 +55,9 @@ impl<'mutex, T: ?Sized> WatchGuardMut<'mutex, T> {
     }
 
     #[inline]
-    pub(crate) fn protect(mut self, lock: &'mutex RawMutex) -> Self {
+    pub(crate) fn protect(mut self, pin: &'mutex StoragePin) -> Self {
         debug_assert!(self.serial_lock().is_some());
-        self.protection = lock;
+        self.protection = pin;
         self
     }
 
@@ -134,6 +134,7 @@ impl<'mutex, T: Sized> WatchGuardMut<'mutex, T> {
 impl<T: ?Sized> Deref for WatchGuardMut<'_, T> {
     type Target = T;
 
+    #[inline]
     fn deref(&self) -> &T {
         debug_assert!(self.is_locked());
         unsafe { &*self.data }
@@ -141,6 +142,7 @@ impl<T: ?Sized> Deref for WatchGuardMut<'_, T> {
 }
 
 impl<T: ?Sized> DerefMut for WatchGuardMut<'_, T> {
+    #[inline]
     fn deref_mut(&mut self) -> &mut T {
         debug_assert!(self.is_locked());
         unsafe { &mut *self.data }
@@ -154,7 +156,7 @@ impl<T: ?Sized> Drop for WatchGuardMut<'_, T> {
             lock.unlock_write();
             // The slot and its futex can be freed after the pin is released.
             if !self.protection.is_null() {
-                unsafe { (*self.protection).unlock_shared() };
+                unsafe { (*self.protection).unpin() };
             }
         } else {
             unsafe {
@@ -178,10 +180,11 @@ where
 
 impl<'a, T: Debug> Debug for WatchGuardMut<'a, T> {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
-        let lock = self.serial_lock().map_or_else(
-            || GuardLock::exclusive(self.lock.cast::<RawMutexState>().as_ptr()),
-            |lock| GuardLock::serial_write(lock),
-        );
+        let lock = self
+            .serial_lock()
+            .map_or(self.lock.as_ptr().cast_const(), |lock| {
+                std::ptr::from_ref(lock).cast()
+            });
         f.debug_struct("WatchGuardMut")
             .field("data", &self.data)
             .field("lock", &lock)

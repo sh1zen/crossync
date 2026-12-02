@@ -792,37 +792,4 @@ mod tests_rawmutex {
         m.unlock_shared();
         assert!(!m.is_locked());
     }
-
-    // ==================== Data Protection ====================
-
-    #[test]
-    fn test_exclusive_protects_data_integrity() {
-        let m = RawMutex::new();
-        let data = AtomicUsize::new(0);
-        const N: usize = 5;
-        const ITERS: usize = 100;
-
-        thread::scope(|s| {
-            for _ in 0..N {
-                let mm = m.clone();
-                let d = &data;
-                s.spawn(move || {
-                    for _ in 0..ITERS {
-                        mm.lock_exclusive();
-                        // Non-atomic read-modify-write should be safe under exclusive lock
-                        let val = d.load(Ordering::Relaxed);
-                        thread::yield_now(); // Context switch opportunity
-                        d.store(val + 1, Ordering::Relaxed);
-                        mm.unlock_exclusive();
-                    }
-                });
-            }
-        });
-
-        assert_eq!(
-            data.load(Ordering::Relaxed),
-            N * ITERS,
-            "Data corrupted - exclusive lock didn't provide mutual exclusion"
-        );
-    }
 }

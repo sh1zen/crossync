@@ -1,7 +1,9 @@
 mod atomic;
+mod atomic_matrix;
 mod channels;
 mod collections;
 mod concurrent;
+mod latency;
 mod spin_cell;
 mod sync;
 mod watch_guard_mut;
@@ -71,10 +73,32 @@ impl Report {
         Component { report: self, name }
     }
 
+    fn write_raw(&self, mut output: impl io::Write) -> io::Result<()> {
+        writeln!(
+            output,
+            "component\toperation\tworkload\tunit\tlibrary\timplementation\tmedian"
+        )?;
+        for row in &self.rows {
+            let implementations = std::iter::once(("crossync", "crossync", row.crossync)).chain(
+                row.competitors
+                    .iter()
+                    .map(|&(name, median)| (competitor_library(name), name, median)),
+            );
+            for (library, implementation, median) in implementations {
+                writeln!(
+                    output,
+                    "{}\t{}\t{}\t{}\t{library}\t{implementation}\t{median}",
+                    row.component, row.operation, row.workload, row.unit
+                )?;
+            }
+        }
+        output.flush()
+    }
+
     fn markdown_table(mut self) -> String {
         self.rows.sort_by_key(|row| row.component);
         let mut table = format!(
-            "| crossync component | Workload | crossync | {} |\n| --- | --- | ---: |{}\n",
+            "| crossync component | Workload | crossync | Comparison | {} |\n| --- | --- | ---: | --- |{}\n",
             COMPETITOR_LIBRARIES.join(" | "),
             " --- |".repeat(COMPETITOR_LIBRARIES.len()),
         );
@@ -87,13 +111,26 @@ impl Report {
             competitors,
         } in self.rows
         {
+            let workload = workload.replace('<', "&lt;");
             let (metric, unit) = unit
                 .strip_prefix("p99 ")
                 .map_or(("", unit), |unit| (" (p99)", unit));
             let operation = operation.replace(" / ", "` / `");
+            let crossync_time = format!("{crossync:.2}");
+            let best = competitors.iter().map(|&(_, time)| time).reduce(f64::min);
+            let comparison = match best {
+                Some(best) if unit != "retries/item" && crossync_time != format!("{best:.2}") => {
+                    if crossync < best {
+                        "[faster]"
+                    } else {
+                        "[slower]"
+                    }
+                }
+                _ => "—",
+            };
             write!(
                 table,
-                "| `{component}` | `{operation}` · {workload}{metric} | {crossync:.2} {unit} |"
+                "| `{component}` | `{operation}` · {workload}{metric} | {crossync_time} {unit} | {comparison} |"
             )
             .unwrap();
             for library in COMPETITOR_LIBRARIES {
@@ -234,7 +271,7 @@ impl Component<'_> {
                 self.report.rows.push(Row {
                     component: self.name,
                     operation: operation.to_owned(),
-                    workload: workload.replace('<', "&lt;"),
+                    workload: workload.to_owned(),
                     unit,
                     crossync: median(&mut samples[0][metric]),
                     competitors,
@@ -261,13 +298,15 @@ use case;
 fn main() -> io::Result<()> {
     let mut filters: Vec<_> = std::env::args().skip(1).collect();
     let is_benchmark = filters.iter().any(|arg| arg == "--bench");
-    filters.retain(|arg| arg != "--bench");
-    let update_report = is_benchmark && filters.is_empty();
+    let raw = filters.iter().any(|arg| arg == "--raw");
+    filters.retain(|arg| !matches!(arg.as_str(), "--bench" | "--raw"));
+    let update_report = is_benchmark && !raw && filters.is_empty();
     let mut report = Report {
         filters,
         ..Report::default()
     };
     atomic::run(&mut report);
+    atomic_matrix::run(&mut report);
     collections::run(&mut report);
     sync::run(&mut report);
     channels::run(&mut report);
@@ -275,6 +314,9 @@ fn main() -> io::Result<()> {
     spin_cell::run(&mut report);
     watch_guard_mut::run(&mut report);
     assert!(!report.rows.is_empty(), "no workloads matched the filters");
+    if raw {
+        return report.write_raw(io::BufWriter::new(io::stdout().lock()));
+    }
     let table = report.markdown_table();
     if update_report {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/benchmarks.md");

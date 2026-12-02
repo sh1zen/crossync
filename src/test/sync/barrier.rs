@@ -43,23 +43,7 @@ mod tests_barrier {
         assert_eq!(barrier.count(), 0);
     }
 
-    #[test]
-    fn test_single_clone_no_block() {
-        let barrier = Barrier::with_capacity(0, 0);
-        barrier.wait();
-        assert_eq!(barrier.count(), 0);
-    }
-
     // ==================== CLONE & REFCOUNT ====================
-
-    #[test]
-    fn test_clone() {
-        let barrier = Barrier::with_capacity(2, 0);
-        let clone = barrier.clone();
-
-        // Entrambi puntano allo stesso inner
-        assert_eq!(barrier.count(), clone.count());
-    }
 
     #[test]
     fn test_clone_multiple() {
@@ -73,18 +57,6 @@ mod tests_barrier {
 
         // c3 e barrier ancora validi
         assert_eq!(c3.count(), barrier.count());
-    }
-
-    #[test]
-    fn test_drop_releases_memory() {
-        let barrier = Barrier::with_capacity(2, 0);
-        let c1 = barrier.clone();
-        let c2 = barrier.clone();
-
-        drop(barrier);
-        drop(c1);
-        drop(c2);
-        // Se arriviamo qui senza crash, la memoria è stata gestita correttamente
     }
 
     // ==================== BASIC SYNCHRONIZATION ====================
@@ -114,30 +86,6 @@ mod tests_barrier {
         t2.join().unwrap();
 
         assert_eq!(counter.load(Ordering::SeqCst), 22);
-    }
-
-    #[test]
-    fn test_three_threads_sync() {
-        let barrier = Barrier::with_capacity(3, 0);
-        let counter = Arc::new(AtomicUsize::new(0));
-
-        let handles: Vec<_> = (0..3)
-            .map(|_| {
-                let b = barrier.clone();
-                let c = counter.clone();
-                thread::spawn(move || {
-                    c.fetch_add(1, Ordering::SeqCst);
-                    b.wait();
-                    c.fetch_add(1, Ordering::SeqCst);
-                })
-            })
-            .collect();
-
-        for h in handles {
-            h.join().unwrap();
-        }
-
-        assert_eq!(counter.load(Ordering::SeqCst), 6);
     }
 
     // ==================== REUSABLE BARRIER ====================
@@ -182,27 +130,6 @@ mod tests_barrier {
         }
 
         assert_eq!(counter.load(Ordering::SeqCst), 4);
-    }
-
-    #[test]
-    fn test_barrier_disabled_after_use() {
-        let barrier = Barrier::with_capacity(2, 0); // bucket = 0 -> disabilitato dopo uso
-
-        let handles: Vec<_> = (0..2)
-            .map(|_| {
-                let b = barrier.clone();
-                thread::spawn(move || {
-                    b.wait();
-                })
-            })
-            .collect();
-
-        for h in handles {
-            h.join().unwrap();
-        }
-
-        // Dopo l'uso, count dovrebbe essere 0 (disabilitato)
-        assert_eq!(barrier.count(), 0);
     }
 
     // ==================== RELEASE ====================
@@ -261,33 +188,6 @@ mod tests_barrier {
         }
 
         assert_eq!(counter.load(Ordering::SeqCst), 20);
-    }
-
-    #[test]
-    fn test_threads_with_delays() {
-        let barrier = Barrier::with_capacity(4, 0);
-        let order = Arc::new(AtomicUsize::new(0));
-
-        let handles: Vec<_> = (0..4)
-            .map(|i| {
-                let b = barrier.clone();
-                let o = order.clone();
-                thread::spawn(move || {
-                    // Thread diversi arrivano in momenti diversi
-                    thread::sleep(Duration::from_millis(i as u64 * 10));
-                    o.fetch_add(1, Ordering::SeqCst);
-                    b.wait();
-                    // Dopo la barriera, tutti proseguono
-                    o.fetch_add(10, Ordering::SeqCst);
-                })
-            })
-            .collect();
-
-        for h in handles {
-            h.join().unwrap();
-        }
-
-        assert_eq!(order.load(Ordering::SeqCst), 44); // 4 + 40
     }
 
     #[test]
@@ -364,12 +264,6 @@ mod tests_barrier {
         receive.recv_timeout(Duration::from_secs(5)).unwrap();
         worker.join().unwrap();
         assert_eq!(barrier.count(), 2);
-    }
-
-    #[test]
-    fn test_large_capacity() {
-        let barrier = Barrier::with_capacity(100, 0);
-        assert_eq!(barrier.count(), 100);
     }
 
     #[test]

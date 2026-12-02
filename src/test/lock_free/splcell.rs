@@ -60,31 +60,6 @@ mod tests_spincell {
         assert_eq!(*cell.lock_shared(), 20);
     }
 
-    #[test]
-    fn test_exclusive_sequential() {
-        let cell = SpinCell::new(0);
-
-        for i in 1..=5 {
-            let mut g = cell.lock_exclusive();
-            *g += i;
-        }
-
-        assert_eq!(*cell.lock_shared(), 15); // 1+2+3+4+5
-    }
-
-    #[test]
-    fn test_exclusive_guard_deref() {
-        let cell = SpinCell::new(vec![1, 2, 3]);
-
-        {
-            let mut guard = cell.lock_exclusive();
-            guard.push(4);
-            assert_eq!(guard.len(), 4);
-        }
-
-        assert_eq!(*cell.lock_shared(), vec![1, 2, 3, 4]);
-    }
-
     // ==================== SHARED LOCKING ====================
 
     #[test]
@@ -445,19 +420,6 @@ mod tests_spincell {
     }
 
     #[test]
-    fn test_large_value() {
-        let large_data = vec![0u8; 1024 * 1024]; // 1MB
-        let cell = SpinCell::new(large_data);
-
-        {
-            let mut g = cell.lock_exclusive();
-            g[0] = 42;
-        }
-
-        assert_eq!(cell.lock_shared()[0], 42);
-    }
-
-    #[test]
     fn test_nested_data() {
         let cell = SpinCell::new(Arc::new(AtomicUsize::new(0)));
 
@@ -475,21 +437,6 @@ mod tests_spincell {
     }
 
     // ==================== GUARD BEHAVIOR ====================
-
-    #[test]
-    fn test_guard_drop_releases_lock() {
-        let cell = SpinCell::new(0);
-
-        let guard = cell.lock_exclusive();
-        assert!(cell.is_locked_exclusive());
-        drop(guard);
-        assert!(!cell.is_locked());
-
-        let guard = cell.lock_shared();
-        assert!(cell.is_locked_shared());
-        drop(guard);
-        assert!(!cell.is_locked());
-    }
 
     #[test]
     fn test_shared_guard_deref() {

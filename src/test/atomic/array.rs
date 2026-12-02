@@ -24,7 +24,10 @@ mod tests_atomic_array {
     impl Clone for Tracked {
         fn clone(&self) -> Self {
             self.counter.fetch_add(1, Ordering::SeqCst);
-            Self { id: self.id, counter: self.counter.clone() }
+            Self {
+                id: self.id,
+                counter: self.counter.clone(),
+            }
         }
     }
 
@@ -146,9 +149,127 @@ mod tests_atomic_array {
     }
 
     #[test]
+    fn growing_reset_keeps_overflow_guards_and_disjoint_callbacks_working() {
+        let array = AtomicArray::init_with(1, || 0usize);
+        assert_eq!(*array.get(0).unwrap(), 0);
+        array.reset_with(3, || 1).unwrap();
+
+        let (entered, callback_entered) = std::sync::mpsc::channel();
+        let (finish, callback_finish) = std::sync::mpsc::channel();
+        std::thread::scope(|scope| {
+            let array_ref = &array;
+            let reader = scope.spawn(move || {
+                let mut first = true;
+                array_ref.for_each(|value| {
+                    if std::mem::take(&mut first) {
+                        assert_eq!(*value, 1);
+                        entered.send(()).unwrap();
+                        callback_finish
+                            .recv_timeout(std::time::Duration::from_secs(5))
+                            .unwrap();
+                    }
+                });
+            });
+            callback_entered
+                .recv_timeout(std::time::Duration::from_secs(5))
+                .unwrap();
+            *array.get_mut(2).unwrap() = 7;
+            finish.send(()).unwrap();
+            reader.join().unwrap();
+        });
+
+        let overflow = array.get(2).unwrap();
+        assert_eq!(*overflow, 7);
+        assert!(
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                let _ = array.reset_with(1, || 2);
+            }))
+            .is_err()
+        );
+        drop(overflow);
+        array.reset_with(1, || 2).unwrap();
+        assert_eq!(array.as_vec(), [2]);
+    }
+
+    #[test]
+    fn for_each_mut_allows_disjoint_writes_while_a_callback_is_paused() {
+        use std::sync::mpsc;
+        use std::thread;
+        use std::time::Duration;
+
+        const TIMEOUT: Duration = Duration::from_secs(5);
+        for (stable_capacity, paused_index, disjoint_index, expected) in [
+            (3, 0, 2, [9, 2, 8]),
+            (1, 0, 2, [9, 2, 8]),
+            (1, 2, 0, [7, 2, 9]),
+        ] {
+            let array = AtomicArray::init_with(stable_capacity, || 1usize);
+            array.reset_with(3, || 1).unwrap();
+            let (entered, callback_entered) = mpsc::channel();
+            let (resume, callback_resume) = mpsc::channel();
+            let (written, disjoint_written) = mpsc::channel();
+            let (attempt, conflicting_attempt) = mpsc::channel();
+            let (finish, conflicting_written) = mpsc::channel();
+            thread::scope(|scope| {
+                let array = &array;
+                scope.spawn(move || {
+                    let mut index = 0;
+                    array.for_each_mut(|value| {
+                        if index == paused_index {
+                            entered.send(()).unwrap();
+                            callback_resume.recv_timeout(TIMEOUT).unwrap();
+                        }
+                        *value += 1;
+                        index += 1;
+                    });
+                });
+                callback_entered.recv_timeout(TIMEOUT).unwrap();
+                scope.spawn(move || {
+                    attempt.send(()).unwrap();
+                    *array.get_mut(paused_index).unwrap() = 9;
+                    finish.send(()).unwrap();
+                });
+                conflicting_attempt.recv_timeout(TIMEOUT).unwrap();
+                scope.spawn(move || {
+                    *array.get_mut(disjoint_index).unwrap() = 7;
+                    written.send(()).unwrap();
+                });
+                let completed = disjoint_written.recv_timeout(TIMEOUT);
+                let conflicting_result = conflicting_written.try_recv();
+                resume.send(()).unwrap();
+                completed.unwrap();
+                assert_eq!(conflicting_result, Err(mpsc::TryRecvError::Empty));
+                conflicting_written.recv_timeout(TIMEOUT).unwrap();
+            });
+            assert_eq!(array.as_vec(), expected);
+        }
+    }
+
+    #[test]
+    fn callback_can_append_without_extending_its_traversal() {
+        let array = AtomicArray::with_capacity(2);
+        array.push(1).unwrap();
+        array.for_each_mut(|value| {
+            assert_eq!(array.len(), 1);
+            array.push(2).unwrap();
+            assert_eq!(array.len(), 2);
+            *array.get_mut(1).unwrap() = 3;
+            assert!(catch_unwind(AssertUnwindSafe(|| array.reset_with(2, || 0))).is_err());
+            *value = 4;
+        });
+        assert_eq!(array.as_vec(), [4, 3]);
+    }
+
+    #[test]
     #[should_panic(expected = "Capacity must be greater than 0")]
     fn test_zero_capacity_panics() {
         let _: AtomicArray<i32> = AtomicArray::with_capacity(0);
+    }
+
+    #[test]
+    #[should_panic(expected = "capacity is too large")]
+    fn oversized_zero_sized_storage_is_rejected_before_initialization() {
+        AtomicArray::<()>::init_with(usize::MAX, || panic!("initializer was called"));
     }
 
     #[test]
@@ -170,6 +291,36 @@ mod tests_atomic_array {
 
         let empty: AtomicArray<i32> = std::iter::empty().collect();
         assert!(empty.is_empty());
+    }
+
+    #[test]
+    fn collection_uses_actual_length_when_an_exact_hint_is_wrong() {
+        struct WrongHint {
+            values: std::ops::Range<usize>,
+            length: usize,
+        }
+
+        impl Iterator for WrongHint {
+            type Item = usize;
+
+            fn next(&mut self) -> Option<usize> {
+                self.values.next()
+            }
+
+            fn size_hint(&self) -> (usize, Option<usize>) {
+                (self.length, Some(self.length))
+            }
+        }
+
+        for (length, hint) in [(0, usize::MAX), (0, 64), (8, 64), (33, 64), (96, 2)] {
+            let array: AtomicArray<_> = WrongHint {
+                values: 0..length,
+                length: hint,
+            }
+            .collect();
+            assert_eq!(array.capacity(), length.max(32));
+            assert_eq!(array.as_vec(), (0..length).collect::<Vec<_>>());
+        }
     }
 
     #[test]
@@ -230,16 +381,10 @@ mod tests_atomic_array {
     }
 
     #[test]
-    fn test_with() {
+    fn test_with_and_with_mut() {
         let arr = AtomicArray::from_iter(vec![10, 20, 30]);
-
         assert_eq!(arr.with(1, |value| *value), Some(20));
         assert_eq!(arr.with(10, |value| *value), None);
-    }
-
-    #[test]
-    fn test_with_mut() {
-        let arr = AtomicArray::from_iter(vec![10, 20, 30]);
 
         let updated = arr.with_mut(1, |value| {
             *value += 5;
@@ -262,6 +407,65 @@ mod tests_atomic_array {
         assert_eq!(arr.len(), 5);
         assert_eq!(arr.capacity(), 5);
         assert_eq!(arr.as_vec(), vec![99; 5]);
+    }
+
+    #[test]
+    fn indexed_access_follows_replacements_and_later_appends() {
+        let array = AtomicArray::init_with(4, || 1usize);
+        for index in 0..4 {
+            assert_eq!(*array.get(index).unwrap(), 1);
+        }
+
+        array.reset_with(2, || 2).unwrap();
+        assert!(array.get(2).is_none());
+        assert!(array.get_mut(3).is_none());
+        assert_eq!(array.push(9), Err(9));
+
+        array.reset_with(2, || 3).unwrap();
+        array.reset_with(5, || 4).unwrap();
+        assert_eq!(array.as_vec(), [4; 5]);
+        *array.get_mut(3).unwrap() = 7;
+        *array.get_mut(4).unwrap() = 8;
+        assert_eq!(array.as_vec(), [4, 4, 4, 7, 8]);
+
+        let sparse = AtomicArray::with_capacity(2);
+        sparse.push(5).unwrap();
+        assert_eq!(*sparse.get(0).unwrap(), 5);
+        assert!(sparse.get(1).is_none());
+        sparse.push(6).unwrap();
+        assert_eq!(*sparse.get(1).unwrap(), 6);
+    }
+
+    #[test]
+    fn reset_releases_storage_before_dropping_old_values() {
+        use std::cell::Cell;
+        use std::rc::{Rc, Weak};
+
+        struct Value {
+            id: usize,
+            owner: Weak<AtomicArray<Value>>,
+            seen: Rc<Cell<Option<usize>>>,
+        }
+
+        impl Drop for Value {
+            fn drop(&mut self) {
+                if self.id == 1 {
+                    let array = self.owner.upgrade().unwrap();
+                    self.seen.set(array.with(0, |value| value.id));
+                }
+            }
+        }
+
+        let array = Rc::new(AtomicArray::with_capacity(1));
+        let seen = Rc::new(Cell::new(None));
+        let value = |id| Value {
+            id,
+            owner: Rc::downgrade(&array),
+            seen: Rc::clone(&seen),
+        };
+        assert!(array.push(value(1)).is_ok());
+        assert_eq!(array.reset_with(1, || value(2)), Ok(1));
+        assert_eq!(seen.get(), Some(2));
     }
 
     #[test]
@@ -394,6 +598,40 @@ mod tests_atomic_array {
         assert_eq!(arr.capacity(), 32);
     }
 
+    #[test]
+    fn reset_racing_appends_drops_each_value_once() {
+        let slots = if cfg!(miri) { 8 } else { 64 };
+        let rounds = if cfg!(miri) { 2 } else { 32 };
+        for _ in 0..rounds {
+            let array = AtomicArray::with_capacity(slots);
+            let live = Arc::new(AtomicUsize::new(0));
+            array.push(Tracked::new(0, live.clone())).unwrap();
+            let start = Barrier::new(2);
+
+            thread::scope(|scope| {
+                scope.spawn(|| {
+                    start.wait();
+                    for id in 1..slots {
+                        drop(array.push(Tracked::new(id, live.clone())));
+                    }
+                });
+                scope.spawn(|| {
+                    start.wait();
+                    array
+                        .reset_with(2, || Tracked::new(slots, live.clone()))
+                        .unwrap();
+                });
+            });
+
+            assert_eq!(array.len(), 2);
+            assert_eq!(array.with(0, |item| item.id), Some(slots));
+            assert_eq!(array.with(1, |item| item.id), Some(slots));
+            assert_eq!(live.load(Ordering::SeqCst), 2);
+            drop(array);
+            assert_eq!(live.load(Ordering::SeqCst), 0);
+        }
+    }
+
     // ==================== AS_VEC ====================
 
     #[test]
@@ -427,6 +665,25 @@ mod tests_atomic_array {
     }
 
     #[test]
+    fn traversal_can_return_a_guard_through_the_callback_capture() {
+        use std::cell::Cell;
+
+        let array: AtomicArray<_> = [Cell::new(5)].into_iter().collect();
+        let mut retained = None;
+        array.for_each(|value| {
+            let guard = array.get(0).unwrap();
+            assert!(std::ptr::eq(value, &*guard));
+            retained = Some(guard);
+        });
+
+        let guard = retained.unwrap();
+        assert!(catch_unwind(AssertUnwindSafe(|| array.get_mut(0))).is_err());
+        guard.set(7);
+        drop(guard);
+        assert_eq!(array.with(0, Cell::get), Some(7));
+    }
+
+    #[test]
     fn test_for_each_mut() {
         let arr = AtomicArray::from_iter(vec![1, 2, 3, 4, 5]);
         arr.for_each_mut(|v| *v *= 2);
@@ -439,7 +696,10 @@ mod tests_atomic_array {
     fn test_chunk_indices() {
         // Divisione pari
         let arr = AtomicArray::from_iter(0..100);
-        assert_eq!(arr.chunk_indices(4), vec![(0, 25), (25, 50), (50, 75), (75, 100)]);
+        assert_eq!(
+            arr.chunk_indices(4),
+            vec![(0, 25), (25, 50), (50, 75), (75, 100)]
+        );
 
         // Divisione dispari
         let arr = AtomicArray::from_iter(0..10);
@@ -599,8 +859,54 @@ mod tests_atomic_array {
             })
             .collect();
 
-        for h in handles { h.join().unwrap(); }
+        for h in handles {
+            h.join().unwrap();
+        }
         assert_eq!(arr.len(), 1000);
+    }
+
+    #[test]
+    fn completed_push_is_in_the_published_prefix() {
+        const WORDS: usize = if cfg!(miri) { 4 } else { 32_768 };
+        let rounds = if cfg!(miri) { 4 } else { 32 };
+        for _ in 0..rounds {
+            let array = AtomicArray::<[usize; WORDS]>::with_capacity(2);
+            let start = Barrier::new(3);
+            let first_done = std::sync::atomic::AtomicUsize::new(0);
+            let (finished, visible) = thread::scope(|scope| {
+                for value in 1..=2 {
+                    let (array, start, first_done) = (&array, &start, &first_done);
+                    thread::Builder::new()
+                        .stack_size(8 * 1024 * 1024)
+                        .spawn_scoped(scope, move || {
+                            let payload = std::hint::black_box([value; WORDS]);
+                            start.wait();
+                            assert!(array.push(payload).is_ok());
+                            let _ = first_done.compare_exchange(
+                                0,
+                                value,
+                                Ordering::Release,
+                                Ordering::Relaxed,
+                            );
+                        })
+                        .unwrap();
+                }
+                start.wait();
+                loop {
+                    let finished = first_done.load(Ordering::Acquire);
+                    if finished != 0 {
+                        break (finished, array.len());
+                    }
+                    thread::yield_now();
+                }
+            });
+            assert!((1..=2).contains(&visible));
+            if visible == 1 {
+                assert_eq!(array.get(0).unwrap()[0], finished);
+            }
+            assert_eq!(array.len(), 2);
+            assert!(array.get(1).is_some());
+        }
     }
 
     #[test]
@@ -647,7 +953,9 @@ mod tests_atomic_array {
             })
             .collect();
 
-        for h in handles { h.join().unwrap(); }
+        for h in handles {
+            h.join().unwrap();
+        }
 
         // Ogni elemento incrementato 10 thread * 100 iterazioni = 1000
         arr.for_each(|v| assert_eq!(*v, 1000));
@@ -675,10 +983,16 @@ mod tests_atomic_array {
             })
             .collect();
 
-        for h in handles { h.join().unwrap(); }
+        for h in handles {
+            h.join().unwrap();
+        }
         drop(arr);
 
-        assert_eq!(counter.load(Ordering::SeqCst), 0, "Memory leak in concurrent drop");
+        assert_eq!(
+            counter.load(Ordering::SeqCst),
+            0,
+            "Memory leak in concurrent drop"
+        );
     }
 
     #[test]
@@ -691,42 +1005,60 @@ mod tests_atomic_array {
         let barrier = Arc::new(Barrier::new(6));
 
         // 2 writer + 2 reader + 2 mutator
-        let writers: Vec<_> = (0..2).map(|t| {
-            let arr = arr.clone();
-            let b = barrier.clone();
-            thread::spawn(move || {
-                b.wait();
-                for i in 0..10 { let _ = arr.push(100 + t * 10 + i); }
-            })
-        }).collect();
-
-        let readers: Vec<_> = (0..2).map(|_| {
-            let arr = arr.clone();
-            let b = barrier.clone();
-            thread::spawn(move || {
-                b.wait();
-                for _ in 0..20 {
-                    for i in 0..arr.len() { let _ = arr.get(i); }
-                }
-            })
-        }).collect();
-
-        let mutators: Vec<_> = (0..2).map(|_| {
-            let arr = arr.clone();
-            let b = barrier.clone();
-            thread::spawn(move || {
-                b.wait();
-                for _ in 0..5 {
-                    for i in 0..arr.len().min(20) {
-                        if let Some(mut g) = arr.get_mut(i) { *g += 1; }
+        let writers: Vec<_> = (0..2)
+            .map(|t| {
+                let arr = arr.clone();
+                let b = barrier.clone();
+                thread::spawn(move || {
+                    b.wait();
+                    for i in 0..10 {
+                        let _ = arr.push(100 + t * 10 + i);
                     }
-                }
+                })
             })
-        }).collect();
+            .collect();
 
-        for h in writers { h.join().unwrap(); }
-        for h in readers { h.join().unwrap(); }
-        for h in mutators { h.join().unwrap(); }
+        let readers: Vec<_> = (0..2)
+            .map(|_| {
+                let arr = arr.clone();
+                let b = barrier.clone();
+                thread::spawn(move || {
+                    b.wait();
+                    for _ in 0..20 {
+                        for i in 0..arr.len() {
+                            let _ = arr.get(i);
+                        }
+                    }
+                })
+            })
+            .collect();
+
+        let mutators: Vec<_> = (0..2)
+            .map(|_| {
+                let arr = arr.clone();
+                let b = barrier.clone();
+                thread::spawn(move || {
+                    b.wait();
+                    for _ in 0..5 {
+                        for i in 0..arr.len().min(20) {
+                            if let Some(mut g) = arr.get_mut(i) {
+                                *g += 1;
+                            }
+                        }
+                    }
+                })
+            })
+            .collect();
+
+        for h in writers {
+            h.join().unwrap();
+        }
+        for h in readers {
+            h.join().unwrap();
+        }
+        for h in mutators {
+            h.join().unwrap();
+        }
 
         assert_eq!(arr.len(), 40);
     }

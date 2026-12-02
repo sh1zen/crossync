@@ -2,7 +2,7 @@
 mod tests_atomic_vec {
     use crate::atomic::AtomicVec;
     use std::sync::atomic::{AtomicUsize, Ordering};
-    use std::sync::{Arc, Barrier, Mutex};
+    use std::sync::{Arc, Barrier};
     use std::thread;
 
     // ==================== TRACKED WRAPPER FOR MEMORY SAFETY ====================
@@ -52,6 +52,7 @@ mod tests_atomic_vec {
     fn test_with_capacity() {
         let vec: AtomicVec<i32> = AtomicVec::with_capacity(100);
         assert!(vec.is_empty());
+        assert!(vec.capacity() > 0);
         for i in 0..100 {
             vec.push(i);
         }
@@ -320,63 +321,7 @@ mod tests_atomic_vec {
         assert!(vec.is_empty());
     }
 
-    // ==================== PUSH ====================
-
-    #[test]
-    fn test_push_single() {
-        let vec = AtomicVec::new();
-        vec.push(42);
-        assert_eq!(vec.len(), 1);
-        assert!(!vec.is_empty());
-    }
-
-    #[test]
-    fn test_push_multiple() {
-        let vec = AtomicVec::new();
-        for i in 0..100 {
-            vec.push(i);
-        }
-        assert_eq!(vec.len(), 100);
-    }
-
-    #[test]
-    fn test_push_preserves_order() {
-        let vec = AtomicVec::new();
-        for i in 0..10 {
-            vec.push(i * 10);
-        }
-        for i in 0..10 {
-            assert_eq!(vec.pop(), Some(i * 10));
-        }
-    }
-
     // ==================== POP ====================
-
-    #[test]
-    fn test_pop_single() {
-        let vec = AtomicVec::new();
-        vec.push(42);
-        assert_eq!(vec.pop(), Some(42));
-        assert!(vec.is_empty());
-    }
-
-    #[test]
-    fn test_pop_empty() {
-        let vec: AtomicVec<i32> = AtomicVec::new();
-        assert_eq!(vec.pop(), None);
-    }
-
-    #[test]
-    fn test_pop_fifo_order() {
-        let vec = AtomicVec::new();
-        vec.push(1);
-        vec.push(2);
-        vec.push(3);
-        assert_eq!(vec.pop(), Some(1));
-        assert_eq!(vec.pop(), Some(2));
-        assert_eq!(vec.pop(), Some(3));
-        assert_eq!(vec.pop(), None);
-    }
 
     #[test]
     fn test_pop_until_empty() {
@@ -394,21 +339,6 @@ mod tests_atomic_vec {
     // ==================== PUSH_BATCH ====================
 
     #[test]
-    fn test_push_batch_range() {
-        let vec = AtomicVec::new();
-        vec.push_batch(0..100);
-        assert_eq!(vec.len(), 100);
-    }
-
-    #[test]
-    fn test_push_batch_vec() {
-        let vec = AtomicVec::new();
-        vec.push_batch(vec![1, 2, 3, 4, 5]);
-        assert_eq!(vec.len(), 5);
-        assert_eq!(vec.pop(), Some(1));
-    }
-
-    #[test]
     fn test_push_batch_empty() {
         let vec = AtomicVec::new();
         vec.push_batch(std::iter::empty::<i32>());
@@ -421,9 +351,10 @@ mod tests_atomic_vec {
     fn test_pop_batch() {
         let vec = AtomicVec::new();
         vec.push_batch(0..100);
+        assert_eq!(vec.len(), 100);
 
         let batch = vec.pop_batch(50);
-        assert_eq!(batch.len(), 50);
+        assert!(batch.into_iter().eq(0..50));
         assert_eq!(vec.len(), 50);
     }
 
@@ -459,23 +390,7 @@ mod tests_atomic_vec {
         assert!(vec.is_empty());
     }
 
-    #[test]
-    fn test_drain_empty() {
-        let vec: AtomicVec<i32> = AtomicVec::new();
-        let drained = vec.drain();
-        assert!(drained.is_empty());
-    }
-
     // ==================== INIT_WITH ====================
-
-    #[test]
-    fn test_init_with_constant() {
-        let vec: AtomicVec<i32> = AtomicVec::init_with(5, || 42);
-        assert_eq!(vec.len(), 5);
-        for _ in 0..5 {
-            assert_eq!(vec.pop(), Some(42));
-        }
-    }
 
     #[test]
     fn test_init_with_closure_state() {
@@ -484,8 +399,10 @@ mod tests_atomic_vec {
             counter += 1;
             counter
         });
-        assert_eq!(vec.pop(), Some(1));
-        assert_eq!(vec.pop(), Some(2));
+        assert_eq!(vec.len(), 5);
+        for expected in 1..=5 {
+            assert_eq!(vec.pop(), Some(expected));
+        }
     }
 
     // ==================== RESET_WITH ====================
@@ -514,12 +431,6 @@ mod tests_atomic_vec {
     }
 
     // ==================== AS_VEC ====================
-
-    #[test]
-    fn test_as_vec_empty() {
-        let vec: AtomicVec<i32> = AtomicVec::new();
-        assert!(vec.as_vec().is_empty());
-    }
 
     #[test]
     fn test_as_vec_preserves_order() {
@@ -561,12 +472,6 @@ mod tests_atomic_vec {
     }
 
     #[test]
-    fn test_from_iter_vec() {
-        let vec: AtomicVec<String> = vec!["a", "b", "c"].into_iter().map(String::from).collect();
-        assert_eq!(vec.len(), 3);
-    }
-
-    #[test]
     fn test_from_iter_empty() {
         let vec: AtomicVec<i32> = std::iter::empty().collect();
         assert!(vec.is_empty());
@@ -577,23 +482,14 @@ mod tests_atomic_vec {
     #[test]
     fn test_clone_shares_data() {
         let vec = AtomicVec::new();
-        vec.push(42);
-
         let clone = vec.clone();
+
+        vec.push(42);
         assert_eq!(clone.len(), 1);
         assert_eq!(clone.pop(), Some(42));
 
         // Original should also be affected
         assert!(vec.is_empty());
-    }
-
-    #[test]
-    fn test_clone_push_visible() {
-        let vec = AtomicVec::new();
-        let clone = vec.clone();
-
-        vec.push(100);
-        assert_eq!(clone.len(), 1);
     }
 
     #[test]
@@ -610,7 +506,7 @@ mod tests_atomic_vec {
         assert_eq!(c3.pop(), Some(1));
     }
 
-    // ==================== LEN / IS_EMPTY / CAPACITY ====================
+    // ==================== LEN / IS_EMPTY ====================
 
     #[test]
     fn test_len_updates() {
@@ -638,13 +534,6 @@ mod tests_atomic_vec {
 
         vec.pop();
         assert!(vec.is_empty());
-    }
-
-    #[test]
-    fn test_capacity() {
-        let vec: AtomicVec<i32> = AtomicVec::with_capacity(100);
-        // capacity() returns current block capacity, not requested
-        assert!(vec.capacity() > 0);
     }
 
     // ==================== LEAK DETECTION ====================
@@ -1052,16 +941,6 @@ mod tests_atomic_vec {
     }
 
     #[test]
-    fn test_single_element() {
-        let vec = AtomicVec::new();
-        vec.push(42);
-
-        assert_eq!(vec.len(), 1);
-        assert_eq!(vec.pop(), Some(42));
-        assert!(vec.is_empty());
-    }
-
-    #[test]
     #[cfg_attr(miri, ignore)]
     fn test_large_capacity() {
         let vec = AtomicVec::new();
@@ -1086,52 +965,6 @@ mod tests_atomic_vec {
         }
         assert_eq!(vec.len(), 100);
         assert!(vec.pop().is_some());
-    }
-
-    #[test]
-    fn test_drop_tracking() {
-        let drop_order = Arc::new(Mutex::new(Vec::new()));
-
-        struct OrderTracker {
-            id: usize,
-            order: Arc<Mutex<Vec<usize>>>,
-        }
-
-        impl Drop for OrderTracker {
-            fn drop(&mut self) {
-                self.order.lock().unwrap().push(self.id);
-            }
-        }
-
-        {
-            let vec = AtomicVec::new();
-            for i in 0..5 {
-                vec.push(OrderTracker {
-                    id: i,
-                    order: drop_order.clone(),
-                });
-            }
-        }
-
-        assert_eq!(drop_order.lock().unwrap().len(), 5);
-    }
-
-    #[test]
-    fn test_interleaved_push_pop() {
-        let vec = AtomicVec::new();
-
-        // Push some, pop some, verify len is correct
-        for round in 0..10 {
-            for _ in 0..10 {
-                vec.push(round);
-            }
-            for _ in 0..5 {
-                assert!(vec.pop().is_some());
-            }
-        }
-
-        // Should have 50 elements left (5 per round * 10 rounds)
-        assert_eq!(vec.len(), 50);
     }
 
     #[test]

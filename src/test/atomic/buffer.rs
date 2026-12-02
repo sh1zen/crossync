@@ -110,22 +110,6 @@ mod tests_atomic_buffer {
     // ==================== PUSH / POP ====================
 
     #[test]
-    fn test_push_pop_single() {
-        let buffer = AtomicBuffer::<i32>::new();
-        let val = Box::into_raw(Box::new(42));
-
-        assert!(unsafe { buffer.push(val) }.is_ok());
-
-        let popped = buffer.pop().unwrap();
-        unsafe {
-            assert_eq!(*popped, 42);
-            drop_raw(popped);
-        }
-
-        assert!(buffer.pop().is_none());
-    }
-
-    #[test]
     fn test_push_pop_fifo_order() {
         let buffer = AtomicBuffer::<i32>::new();
 
@@ -184,6 +168,23 @@ mod tests_atomic_buffer {
         }
 
         assert!(buffer.pop().is_none());
+    }
+
+    #[test]
+    fn lazy_drain_follows_the_head_after_an_interleaved_pop() {
+        let buffer = AtomicBuffer::with_capacity(4);
+        for id in 0..4 {
+            buffer.push_box(Box::new(id)).unwrap();
+        }
+
+        let mut drain = buffer.drain_all().map(|ptr| unsafe { *Box::from_raw(ptr) });
+        assert_eq!(drain.next(), Some(0));
+        assert_eq!(*buffer.pop_box().unwrap(), 1);
+        assert_eq!(drain.next(), Some(2));
+        assert_eq!(*buffer.pop_box().unwrap(), 3);
+        assert_eq!(drain.next(), None);
+        buffer.push_box(Box::new(4)).unwrap();
+        assert_eq!(drain.next(), Some(4));
     }
 
     #[test]

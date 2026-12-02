@@ -16,6 +16,9 @@ mod platform;
 #[path = "windows.rs"]
 mod platform;
 
+#[cfg(windows)]
+pub(crate) use platform::{wait_u64, wait_usize, wake_u64, wake_usize};
+
 #[cfg(target_os = "freebsd")]
 #[path = "freebsd.rs"]
 mod platform;

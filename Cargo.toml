@@ -19,14 +19,15 @@ bench = false
 
 [dependencies]
 
-crossbeam-channel = "=0.5.17"
 crossbeam-utils = "0.8.23"
+typeid = "1.0.3"
 
 [dev-dependencies]
-crossbeam-queue = "=0.3.14"
-dashmap = "=6.2.1"
-parking_lot = "=0.12.5"
-spin = "=0.10.1"
+crossbeam-channel = "0.5.17"
+crossbeam-queue = "0.3.14"
+dashmap = "6.2.1"
+parking_lot = "0.12.5"
+spin = "0.10.1"
 
 [[bench]]
 name = "crossync-comparison"

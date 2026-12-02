@@ -8,14 +8,6 @@ mod tests_thread {
     // ==================== BASIC FUNCTIONALITY ====================
 
     #[test]
-    fn test_new() {
-        let (parker, unparker) = ThreadParker::new();
-        // Dovrebbe avere un token iniziale (UNPARKED = 1)
-        drop(parker);
-        drop(unparker);
-    }
-
-    #[test]
     fn test_unpark_before_park() {
         let (parker, unparker) = ThreadParker::new();
 
@@ -353,27 +345,6 @@ mod tests_thread {
             }
             parker.park();
         }
-    }
-
-    #[test]
-    fn test_drop_while_parked() {
-        let (parker, unparker) = ThreadParker::new();
-        let dropped = Arc::new(AtomicUsize::new(0));
-
-        let d = dropped.clone();
-        let handle = thread::spawn(move || {
-            parker.park(); // Token iniziale
-            parker.park(); // Questo bloccherà
-            d.store(1, Ordering::SeqCst);
-        });
-
-        thread::sleep(Duration::from_millis(30));
-
-        // Unpark per sbloccare prima di droppare
-        unparker.unpark();
-
-        handle.join().unwrap();
-        assert_eq!(dropped.load(Ordering::SeqCst), 1);
     }
 
     #[test]

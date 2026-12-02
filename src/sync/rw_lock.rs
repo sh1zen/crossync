@@ -1,16 +1,14 @@
 use crate::sync::{RawMutexState, WatchGuardMut, WatchGuardRef};
-use crossbeam_utils::CachePadded;
 use std::cell::UnsafeCell;
 use std::fmt::{Debug, Formatter};
 use std::sync::atomic;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-// Keep the hot lock at the handle address. Put the payload last so its
-// alignment never forces a second alignment gap after it.
+// Keep the lock at the allocation address and the payload naturally aligned.
 #[repr(C)]
 pub(super) struct InnerRwLock<T> {
     mutex: RawMutexState,
-    ref_count: CachePadded<AtomicUsize>,
+    ref_count: AtomicUsize,
     data: UnsafeCell<T>,
 }
 
@@ -18,7 +16,7 @@ impl<T> InnerRwLock<T> {
     fn new(val: T) -> Self {
         Self {
             mutex: RawMutexState::new(),
-            ref_count: CachePadded::new(AtomicUsize::new(1)),
+            ref_count: AtomicUsize::new(1),
             data: UnsafeCell::new(val),
         }
     }
@@ -49,6 +47,7 @@ impl<T> RwLock<T> {
     }
 
     /// Acquire exclusive lock
+    #[inline]
     pub fn lock_exclusive(&self) -> WatchGuardMut<'_, T> {
         let inner = self.inner();
         inner.mutex.lock_exclusive();
@@ -62,6 +61,7 @@ impl<T> RwLock<T> {
     }
 
     /// Try acquiring exclusive lock
+    #[inline]
     pub fn try_lock(&self) -> Option<WatchGuardMut<'_, T>> {
         let inner = self.inner();
         if inner.mutex.try_lock_exclusive() {
@@ -77,6 +77,7 @@ impl<T> RwLock<T> {
     }
 
     /// Acquire shared lock
+    #[inline]
     pub fn lock_shared(&self) -> WatchGuardRef<'_, T> {
         let inner = self.inner();
         inner.mutex.lock_shared();
@@ -90,6 +91,7 @@ impl<T> RwLock<T> {
     }
 
     /// Try acquiring shared lock
+    #[inline]
     pub fn try_lock_shared(&self) -> Option<WatchGuardRef<'_, T>> {
         let inner = self.inner();
         if inner.mutex.try_lock_shared() {

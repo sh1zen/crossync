@@ -1,21 +1,28 @@
+#[cfg(not(windows))]
 use crate::core::futex::{Futex, futex_wait, futex_wake, futex_wake_all};
+#[cfg(windows)]
+use crate::core::futex::{wait_usize, wake_usize};
 use crate::core::smutex::SGuard;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
+#[repr(C)]
 pub struct SCondVar {
-    futex: Futex, // For futex_wait/wake
     pub(crate) waiters: AtomicUsize,
     pub(crate) to_wake: AtomicUsize,
+    #[cfg(not(windows))]
+    futex: Futex,
 }
 
 impl SCondVar {
+    #[inline]
     pub const fn new() -> Self {
         Self {
-            futex: Futex::new(0),
             waiters: AtomicUsize::new(0),
             to_wake: AtomicUsize::new(0),
+            #[cfg(not(windows))]
+            futex: Futex::new(0),
         }
     }
 
@@ -51,6 +58,7 @@ impl SCondVar {
         }
 
         loop {
+            #[cfg(not(windows))]
             let futex_val = self.futex.load(Ordering::Acquire);
 
             // Try to consume a wake token
@@ -75,25 +83,43 @@ impl SCondVar {
                 }
             }
 
-            // No token available, wait
+            // Windows can wait on the whole token counter. If a racing
+            // waiter already consumed the new token, it is still correct to
+            // sleep because there is no unclaimed notification.
+            #[cfg(windows)]
+            wait_usize(&self.to_wake, 0);
+            #[cfg(not(windows))]
             futex_wait(&self.futex, futex_val);
         }
     }
 
+    #[inline]
     pub fn notify_one(&self) {
         if self.waiters.load(Ordering::SeqCst) > 0 {
-            self.to_wake.fetch_add(1, Ordering::Release);
-            self.futex.fetch_add(1, Ordering::Release);
-            futex_wake(&self.futex);
+            self.notify_waiters(1, false);
         }
     }
 
     pub fn notify_all(&self) {
         let waiters = self.waiters.load(Ordering::SeqCst);
         if waiters > 0 {
-            self.to_wake.fetch_add(waiters, Ordering::Release);
+            self.notify_waiters(waiters, true);
+        }
+    }
+
+    #[cold]
+    fn notify_waiters(&self, count: usize, all: bool) {
+        self.to_wake.fetch_add(count, Ordering::Release);
+        #[cfg(windows)]
+        wake_usize(&self.to_wake, all);
+        #[cfg(not(windows))]
+        {
             self.futex.fetch_add(1, Ordering::Release);
-            futex_wake_all(&self.futex);
+            if all {
+                futex_wake_all(&self.futex);
+            } else {
+                futex_wake(&self.futex);
+            }
         }
     }
 }

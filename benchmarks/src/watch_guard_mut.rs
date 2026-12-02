@@ -1,6 +1,7 @@
 use crate::{
     BATCH, FAST, Report,
     concurrent::parallel,
+    latency::Clock,
     spin_cell::{Lock, Workload, measure},
 };
 use crossync::atomic::AtomicCell;
@@ -10,7 +11,7 @@ use std::hint::black_box;
 use std::sync::{Mutex, RwLock as StdRwLock};
 use std::time::Instant;
 
-fn release<G>(mut guards: Vec<G>) -> f64 {
+pub(crate) fn release<G>(mut guards: Vec<G>) -> f64 {
     let count = guards.len();
     let start = Instant::now();
     for guard in guards.drain(..) {
@@ -84,6 +85,7 @@ fn handoff_latency<L: Lock<usize>>(threads: usize) -> f64 {
     const SAMPLE_INTERVAL: usize = 64;
     let lock = L::new(0);
     let iterations = FAST / threads;
+    let clock = Clock::calibrated();
     let samples: Vec<_> = (0..threads)
         .map(|_| Mutex::new(Vec::with_capacity(iterations.div_ceil(SAMPLE_INTERVAL))))
         .collect();
@@ -91,21 +93,18 @@ fn handoff_latency<L: Lock<usize>>(threads: usize) -> f64 {
         let mut samples = samples[worker].lock().unwrap();
         for index in 0..iterations {
             if index % SAMPLE_INTERVAL == worker % SAMPLE_INTERVAL {
-                let start = Instant::now();
-                *lock.write() += 1;
-                samples.push(start.elapsed());
+                clock.sample(&mut samples, || *lock.write() += 1);
             } else {
                 *lock.write() += 1;
             }
         }
     });
     assert_eq!(*lock.read(), threads * iterations);
-    let mut samples: Vec<_> = samples
+    let samples = samples
         .into_iter()
         .flat_map(|sample| sample.into_inner().unwrap())
         .collect();
-    samples.sort_unstable();
-    samples[(samples.len() * 99).div_ceil(100) - 1].as_secs_f64() * 1e6
+    clock.p99_micros(samples)
 }
 
 pub(crate) fn run(report: &mut Report) {

@@ -1,6 +1,7 @@
 use super::guard_lock::GuardLock;
 use crate::core::serial::SerialMutex;
-use crate::sync::{RawMutex, RawMutexState};
+use crate::core::storage_pin::StoragePin;
+use crate::sync::RawMutexState;
 use std::any::{Any, TypeId};
 use std::fmt::{Debug, Formatter};
 use std::marker::PhantomData;
@@ -12,7 +13,7 @@ use std::ops::Deref;
 pub struct WatchGuardRef<'a, T: ?Sized> {
     data: *const T,
     lock: GuardLock,
-    protection: *const RawMutex,
+    protection: *const StoragePin,
     marker: PhantomData<&'a T>,
 }
 
@@ -21,7 +22,8 @@ unsafe impl<T: ?Sized + Sync> Send for WatchGuardRef<'_, T> {}
 
 impl<'mutex, T: ?Sized> WatchGuardRef<'mutex, T> {
     ///create a new WatchGuard from a &mut T and AnyRef
-    pub(crate) fn new(ptr: &'mutex T, lock: *const RawMutexState) -> WatchGuardRef<'mutex, T> {
+    #[inline]
+    pub(crate) fn new(ptr: &'mutex T, lock: &'mutex RawMutexState) -> WatchGuardRef<'mutex, T> {
         Self {
             data: ptr,
             lock: GuardLock::shared(lock),
@@ -31,7 +33,7 @@ impl<'mutex, T: ?Sized> WatchGuardRef<'mutex, T> {
     }
 
     #[inline]
-    pub(crate) fn serial(ptr: &'mutex T, lock: *const SerialMutex, owner: u32) -> Self {
+    pub(crate) fn serial(ptr: &'mutex T, lock: &'mutex SerialMutex, owner: u32) -> Self {
         Self {
             data: ptr,
             lock: GuardLock::serial_read(lock, owner),
@@ -41,8 +43,8 @@ impl<'mutex, T: ?Sized> WatchGuardRef<'mutex, T> {
     }
 
     #[inline]
-    pub(crate) fn protect(mut self, lock: *const RawMutex) -> Self {
-        self.protection = lock;
+    pub(crate) fn protect(mut self, pin: &'mutex StoragePin) -> Self {
+        self.protection = pin;
         self
     }
 
@@ -126,7 +128,7 @@ impl<T: ?Sized> Drop for WatchGuardRef<'_, T> {
             // Array storage may be exchanged only after the slot unlock,
             // including its final futex wake, has completely finished.
             if !self.protection.is_null() {
-                (*self.protection).unlock_shared();
+                (*self.protection).unpin();
             }
         }
     }

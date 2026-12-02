@@ -95,10 +95,18 @@ pub fn run(report: &mut Report) {
     });
     case!(component, "as_vec", "collect 256 key/value pairs (order unspecified)", repeat(BATCH),
         filled => |a, _| a.as_vec::<usize, usize>(),
-        "DashMap (64 shards)", dash => |a, _| a.iter().map(|entry| (*entry.key(), *entry.value())).collect::<Vec<_>>(),
+        "DashMap (64 shards)", dash => |a, _| {
+            let mut entries = Vec::with_capacity(a.len());
+            entries.extend(a.iter().map(|entry| (*entry.key(), *entry.value())));
+            entries
+        },
         "std RwLock<HashMap>", locked => |a, _| a.read().unwrap().iter().map(|(k, v)| (*k, *v)).collect::<Vec<_>>());
-    case!(component, "hasher", "borrow builder under guard", repeat(FAST),
-        filled => |a, _| { let _guard = std::hint::black_box(a.hasher()); });
+    let hasher = RandomState::new();
+    case!(component, "hasher", "hash a key with the same builder under a read guard", repeat(FAST),
+        || AtomicHashMap::<usize, usize>::with_hasher(hasher.clone()) =>
+            |a, i| std::hash::BuildHasher::hash_one(&*a.hasher(), i),
+        "std RwLock<HashMap>", || RwLock::new(HashMap::<usize, usize>::with_hasher(hasher.clone())) =>
+            |a, i| std::hash::BuildHasher::hash_one(a.read().unwrap().hasher(), i));
     case!(component, "Drop::drop", "last handle with 256 entries", batch(BATCH),
         || Some(filled()) => |a, _| drop(a.take()),
         "Arc<DashMap>", || Some(Arc::new(dash())) => |a, _| drop(a.take()));
@@ -136,53 +144,36 @@ fn constructors(component: &mut Component<'_>) {
         ($name:literal, $workload:literal, $own:expr, $other:expr) => {
             case!(component, $name, $workload, repeat(BATCH),
                 || () => |_, _| -> AtomicHashMap<usize, usize> { $own },
-                "DashMap", || () => |_, _| -> DashMap<usize, usize> { $other });
+                "Arc<DashMap>", || () => |_, _| -> Arc<DashMap<usize, usize>> { Arc::new($other) });
         };
     }
     construct!(
-        "new / Default::default",
-        "default configuration, construct and drop",
+        "new",
+        "empty cloneable map with 64 shards, construct and drop",
         AtomicHashMap::new(),
-        DashMap::new()
+        DashMap::with_shard_amount(64)
     );
-    construct!(
-        "with_capacity",
-        "hint of 256 entries, construct and drop",
-        AtomicHashMap::with_capacity(SIZE),
-        DashMap::with_capacity(SIZE)
-    );
-    construct!(
-        "with_capacity",
-        "hint of 4,096 entries, construct and drop",
-        AtomicHashMap::with_capacity(4_096),
-        DashMap::with_capacity(4_096)
-    );
-    case!(component, "with_capacity", "hint of 65,536 entries, construct and drop", repeat(32),
-        || () => |_, _| AtomicHashMap::<usize, usize>::with_capacity(65_536),
-        "DashMap", || () => |_, _| DashMap::<usize, usize>::with_capacity(65_536));
+    case!(component, "with_capacity + insert", "construct with a 256-entry hint, insert 256 pairs, and drop", repeat(BATCH),
+    || () => |_, _| {
+        let map = AtomicHashMap::with_capacity(SIZE);
+        for i in 0..SIZE { std::hint::black_box(map.insert(i, i)); }
+        map
+    },
+    "Arc<DashMap>", || () => |_, _| {
+        let map = Arc::new(DashMap::with_capacity_and_shard_amount(SIZE, 64));
+        for i in 0..SIZE { std::hint::black_box(map.insert(i, i)); }
+        map
+    },
+    "Arc<std RwLock<HashMap>>", || () => |_, _| {
+        let map = Arc::new(RwLock::new(HashMap::with_capacity(SIZE)));
+        for i in 0..SIZE { std::hint::black_box(map.write().unwrap().insert(i, i)); }
+        map
+    });
     construct!(
         "with_shard_amount",
         "16 shards, construct and drop",
         AtomicHashMap::with_shard_amount(16),
         DashMap::with_shard_amount(16)
-    );
-    construct!(
-        "with_hasher",
-        "RandomState, construct and drop",
-        AtomicHashMap::with_hasher(RandomState::new()),
-        DashMap::with_hasher(RandomState::new())
-    );
-    construct!(
-        "with_capacity_and_hasher",
-        "256 entry hint, RandomState, construct and drop",
-        AtomicHashMap::with_capacity_and_hasher(SIZE, RandomState::new()),
-        DashMap::with_capacity_and_hasher(SIZE, RandomState::new())
-    );
-    construct!(
-        "with_capacity_hasher_and_shard_amount",
-        "256 entry hint, RandomState, 16 shards, construct and drop",
-        AtomicHashMap::with_capacity_hasher_and_shard_amount(SIZE, RandomState::new(), 16),
-        DashMap::with_capacity_and_hasher_and_shard_amount(SIZE, RandomState::new(), 16)
     );
 }
 
@@ -205,7 +196,7 @@ fn access(component: &mut Component<'_>) {
         "guarded copy for an existing key",
         |a, i| *a.get(&(i % SIZE)).unwrap(),
         |a, i| *a.get(&(i % SIZE)).unwrap(),
-        |a, i| a.read().unwrap()[&(i % SIZE)]
+        |a, i| *a.read().unwrap().get(&(i % SIZE)).unwrap()
     );
     lookup!(
         "get_mut",
@@ -235,13 +226,8 @@ fn access(component: &mut Component<'_>) {
         |a, _| a.is_empty(),
         |a, _| a.read().unwrap().is_empty()
     );
-    lookup!(
-        "capacity",
-        "query capacity of populated map",
-        |a, _| a.capacity(),
-        |a, _| a.capacity(),
-        |a, _| a.read().unwrap().capacity()
-    );
+    case!(component, "capacity", "query the configured bucket capacity", repeat(FAST),
+        filled => |a, _| a.capacity());
     case!(component, "remove", "remove an existing key and return value", batch(BATCH),
         filled => |a, i| a.remove(&(i % SIZE)),
         "DashMap (64 shards)", dash => |a, i| a.remove(&(i % SIZE)).map(|(_, v)| v),

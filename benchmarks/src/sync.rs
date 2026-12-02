@@ -1,4 +1,4 @@
-use crate::{BATCH, FAST, Report, case};
+use crate::{BATCH, FAST, Report, case, watch_guard_mut::release};
 use crossync::atomic::AtomicCell;
 use crossync::core::scondvar::SCondVar;
 use crossync::lock_free::SpinCell;
@@ -7,8 +7,8 @@ use parking_lot::RwLock as ParkingLock;
 use std::any::Any;
 use std::hint::black_box;
 use std::mem;
-use std::sync::{Arc, Barrier as StdBarrier, Condvar, RwLock as StdLock};
-use std::time::{Duration, Instant};
+use std::sync::{Arc, Barrier as StdBarrier, Condvar, Mutex, RwLock as StdLock};
+use std::time::Duration;
 
 pub fn run(report: &mut Report) {
     rwlock(report);
@@ -38,7 +38,7 @@ fn rwlock(report: &mut Report) {
         |a, i| *a.write() = i
     );
     lock_case!(
-        "try_lock / try_with_exclusive",
+        "try_lock",
         "successful write acquisition",
         |a, i| *a.try_lock().unwrap() = i,
         |a, i| *a.try_write().unwrap() = i,
@@ -52,7 +52,7 @@ fn rwlock(report: &mut Report) {
         |a, _| *a.read()
     );
     lock_case!(
-        "try_lock_shared / try_with_shared",
+        "try_lock_shared",
         "successful read acquisition",
         |a, _| *a.try_lock_shared().unwrap(),
         |a, _| *a.try_read().unwrap(),
@@ -117,25 +117,26 @@ fn guards(report: &mut Report) {
         *guard = i;
     });
     let cells: Vec<_> = (0..BATCH).map(|_| AtomicCell::new(1usize)).collect();
+    let mutexes: Vec<_> = (0..BATCH).map(|_| Mutex::new(1usize)).collect();
+    let rwlocks: Vec<_> = (0..BATCH).map(|_| RwLock::new(1usize)).collect();
     let locks: Vec<_> = (0..BATCH).map(|_| StdLock::new(1usize)).collect();
-    report.component("WatchGuardRef").measure(
+    let mut component = report.component("WatchGuardRef");
+    component.measure(
         "Drop::drop",
-        "drop a preacquired read guard",
-        &|| release(cells.iter().map(|a| a.get())),
-        &[("std RwLockReadGuard", &|| {
-            release(locks.iter().map(|a| a.read().unwrap()))
+        "release a preacquired AtomicCell reader, guard buffer retained",
+        &|| release(cells.iter().map(AtomicCell::get).collect()),
+        &[("std MutexGuard", &|| {
+            release(mutexes.iter().map(|lock| lock.lock().unwrap()).collect())
         })],
     );
-}
-
-fn release<G>(guards: impl Iterator<Item = G>) -> f64 {
-    let guards: Vec<_> = guards.collect();
-    let count = guards.len();
-    let start = Instant::now();
-    for guard in guards {
-        drop(black_box(guard));
-    }
-    start.elapsed().as_secs_f64() * 1e9 / count as f64
+    component.measure(
+        "Drop::drop",
+        "release a preacquired RwLock reader, guard buffer retained",
+        &|| release(rwlocks.iter().map(RwLock::lock_shared).collect()),
+        &[("std RwLockReadGuard", &|| {
+            release(locks.iter().map(|lock| lock.read().unwrap()).collect())
+        })],
+    );
 }
 
 fn coordination(report: &mut Report) {
@@ -147,7 +148,7 @@ fn coordination(report: &mut Report) {
         "Arc<std Barrier>", || () => |_, _| Arc::new(StdBarrier::new(4)));
     case!(component, "wait", "one participant, repeated phases", repeat(FAST),
         || Barrier::with_capacity(1, 1) => |a, _| a.wait(),
-        "std Barrier", || StdBarrier::new(1) => |a, _| { black_box(a.wait()); });
+        "std Barrier", || StdBarrier::new(1) => |a, _| { a.wait(); });
     case!(component, "release", "advance a phase with no waiters", repeat(FAST),
         || Barrier::with_capacity(4, 4) => |a, _| a.release());
 
@@ -162,5 +163,5 @@ fn coordination(report: &mut Report) {
     case!(component, "notify_one", "no waiters", repeat(FAST),
         SCondVar::new => |a, _| a.notify_one(),
         "std Condvar", Condvar::new => |a, _| a.notify_one(),
-        "parking_lot Condvar", parking_lot::Condvar::new => |a, _| a.notify_one());
+        "parking_lot Condvar", parking_lot::Condvar::new => |a, _| { a.notify_one(); });
 }

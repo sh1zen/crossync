@@ -107,25 +107,29 @@ fn array_guards_and_callbacks_protect_cell_values() {
 
 #[test]
 fn array_reset_waits_without_blocking_the_guard_owners_other_reads() {
-    let array: AtomicArray<_> = [Cell::new(1), Cell::new(2)].into_iter().collect();
-    let (start_tx, start_rx) = mpsc::channel();
-    let (done_tx, done_rx) = mpsc::channel();
-    let guard = array.get(0).unwrap();
-    thread::scope(|scope| {
-        let array = &array;
-        scope.spawn(move || {
-            start_tx.send(()).unwrap();
-            array.reset_with(2, || Cell::new(9)).unwrap();
-            done_tx.send(()).unwrap();
+    for capacity in [2, 129] {
+        let array: AtomicArray<_> = (0..capacity).map(Cell::new).collect();
+        let (start_tx, start_rx) = mpsc::channel();
+        let (done_tx, done_rx) = mpsc::channel();
+        let last = capacity - 1;
+        let guard = array.get(last).unwrap();
+        thread::scope(|scope| {
+            let array = &array;
+            scope.spawn(move || {
+                start_tx.send(()).unwrap();
+                array.reset_with(2, || Cell::new(9)).unwrap();
+                done_tx.send(()).unwrap();
+            });
+            start_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+            assert!(done_rx.recv_timeout(Duration::from_millis(10)).is_err());
+            assert_eq!(array.get(0).unwrap().get(), 0);
+            assert_eq!(array.get(last).unwrap().get(), last);
+            assert_eq!(guard.get(), last);
+            drop(guard);
+            done_rx.recv_timeout(Duration::from_secs(5)).unwrap();
         });
-        start_rx.recv_timeout(Duration::from_secs(5)).unwrap();
-        assert!(done_rx.recv_timeout(Duration::from_millis(10)).is_err());
-        assert_eq!(array.get(1).unwrap().get(), 2);
-        assert_eq!(guard.get(), 1);
-        drop(guard);
-        done_rx.recv_timeout(Duration::from_secs(5)).unwrap();
-    });
-    assert_eq!(array.get(0).unwrap().get(), 9);
+        assert_eq!(array.get(0).unwrap().get(), 9);
+    }
 }
 
 #[derive(Clone)]

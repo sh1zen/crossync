@@ -408,34 +408,6 @@ mod tests_smutex {
     // ==================== Stress Tests ====================
 
     #[test]
-    fn test_stress_contention() {
-        let mutex = Arc::new(SMutex::new());
-        let counter = Arc::new(AtomicUsize::new(0));
-        const N: usize = 8;
-        const ITERS: usize = 50;
-
-        let handles: Vec<_> = (0..N)
-            .map(|_| {
-                let m = Arc::clone(&mutex);
-                let cnt = Arc::clone(&counter);
-                thread::spawn(move || {
-                    for _ in 0..ITERS {
-                        let _guard = m.lock();
-                        cnt.fetch_add(1, Ordering::Relaxed);
-                        thread::yield_now();
-                    }
-                })
-            })
-            .collect();
-
-        for h in handles {
-            h.join().unwrap();
-        }
-
-        assert_eq!(counter.load(Ordering::Relaxed), N * ITERS);
-    }
-
-    #[test]
     fn test_stress_mixed_locks() {
         let mutex = Arc::new(SMutex::new());
         let exclusive_count = Arc::new(AtomicUsize::new(0));

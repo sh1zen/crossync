@@ -22,27 +22,27 @@ fn queue() -> ArrayQueue<Box<usize>> {
 
 pub fn run(report: &mut Report) {
     let mut component = report.component("AtomicBuffer");
-    case!(component, "new / Default::default", "construct and drop 32 empty slots", repeat(BATCH),
+    case!(component, "new", "construct and drop a cloneable handle to 32 empty slots", repeat(BATCH),
         || () => |_, _| AtomicBuffer::<usize>::new(),
-        "Crossbeam ArrayQueue", || () => |_, _| ArrayQueue::<Box<usize>>::new(32));
-    case!(component, "with_capacity", "construct 256 empty slots and retain the queue", batch(BATCH),
+        "Arc<ArrayQueue>", || () => |_, _| Arc::new(ArrayQueue::<Box<usize>>::new(32)));
+    case!(component, "with_capacity", "construct and retain a cloneable handle to 256 empty slots", batch(BATCH),
         || None => |a, _| *a = Some(AtomicBuffer::<usize>::with_capacity(SIZE)),
-        "Crossbeam ArrayQueue", || None => |a, _| *a = Some(ArrayQueue::<Box<usize>>::new(SIZE)));
+        "Arc<ArrayQueue>", || None => |a, _| *a = Some(Arc::new(ArrayQueue::<Box<usize>>::new(SIZE))));
     case!(component, "Drop::drop", "destroy a queue with 256 empty slots", batch(BATCH),
         || Some(AtomicBuffer::<usize>::with_capacity(SIZE)) => |a, _| drop(a.take()),
-        "Crossbeam ArrayQueue", || Some(ArrayQueue::<Box<usize>>::new(SIZE)) => |a, _| drop(a.take()));
-    case!(component, "push_box / push", "transfer preallocated Box", batch(BATCH),
+        "Arc<ArrayQueue>", || Some(Arc::new(ArrayQueue::<Box<usize>>::new(SIZE))) => |a, _| drop(a.take()));
+    case!(component, "push_box", "transfer preallocated Box", batch(BATCH),
         || (AtomicBuffer::with_capacity(32), Some(Box::new(1usize))) =>
             |(a, v), _| a.push_box(v.take().unwrap()).unwrap(),
         "Crossbeam ArrayQueue", || (ArrayQueue::new(32), Some(Box::new(1usize))) =>
             |(a, v), _| a.push(v.take().unwrap()).unwrap());
-    case!(component, "pop_box / pop / try_pop_weak", "pop and drop one Box", batch(BATCH),
+    case!(component, "pop_box", "pop and drop one Box", batch(BATCH),
         filled => |a, _| a.pop_box().unwrap(),
         "Crossbeam ArrayQueue", queue => |a, _| a.pop().unwrap());
-    case!(component, "pop_box / pop / try_pop_weak", "poll empty one-slot buffer", repeat(FAST),
+    case!(component, "pop_box", "poll empty one-slot buffer", repeat(FAST),
         || AtomicBuffer::<usize>::with_capacity(1) => |a, _| a.pop_box(),
         "Crossbeam ArrayQueue", || ArrayQueue::<Box<usize>>::new(1) => |a, _| a.pop());
-    case!(component, "pop_box / pop / try_pop_weak", "pop and drop one Box from a one-slot buffer", batch(BATCH),
+    case!(component, "pop_box", "pop and drop one Box from a one-slot buffer", batch(BATCH),
         || {
             let buffer = AtomicBuffer::with_capacity(1);
             buffer.push_box(Box::new(1usize)).unwrap();
@@ -62,12 +62,16 @@ pub fn run(report: &mut Report) {
         for ptr in a.drain_all() { black_box(unsafe { Box::from_raw(ptr) }); }
     },
     "Crossbeam ArrayQueue", queue => |a, _| {
-        for value in std::iter::from_fn(|| a.pop()).take(SIZE) { black_box(value); }
+        for ptr in std::iter::from_fn(|| a.pop().map(Box::into_raw)).take(SIZE) {
+            black_box(unsafe { Box::from_raw(ptr) });
+        }
     });
     case!(component, "drain_to_vec", "collect 256 pointers, then free all boxes", batch(BATCH),
     filled => |a, _| free_boxes(a.drain_to_vec()),
     "Crossbeam ArrayQueue", queue => |a, _| {
-        free_boxes(std::iter::from_fn(|| a.pop().map(Box::into_raw)).take(SIZE).collect())
+        let mut pointers = Vec::with_capacity(a.capacity());
+        pointers.extend(std::iter::from_fn(|| a.pop().map(Box::into_raw)).take(a.capacity()));
+        free_boxes(pointers)
     });
     case!(component, "Drop::drop", "last handle with 256 boxed values", batch(BATCH),
         || Some(filled()) => |a, _| drop(a.take()),

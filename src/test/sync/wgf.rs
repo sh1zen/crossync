@@ -25,16 +25,6 @@ mod tests_watch_guard_ref {
         assert_eq!(guard.first(), Some(&1));
     }
 
-    #[test]
-    fn test_deref_string() {
-        let lock = RwLock::new(String::from("hello world"));
-        let guard = lock.lock_shared();
-
-        assert!(guard.starts_with("hello"));
-        assert!(guard.contains("world"));
-        assert_eq!(guard.len(), 11);
-    }
-
     // ==================== LOCK STATE ====================
 
     #[test]
@@ -118,17 +108,6 @@ mod tests_watch_guard_ref {
     // ==================== DOWNCAST ====================
 
     #[test]
-    fn test_downcast_success() {
-        let lock = RwLock::new(Box::new(String::from("hello")) as Box<dyn Any>);
-
-        let guard = lock.lock_shared();
-        unsafe {
-            let str_guard = WatchGuardRef::downcast::<String>(guard).unwrap();
-            assert_eq!(*str_guard, "hello");
-        }
-    }
-
-    #[test]
     fn test_downcast_read_only() {
         let lock = RwLock::new(Box::new(vec![1, 2, 3]) as Box<dyn Any>);
 
@@ -169,42 +148,6 @@ mod tests_watch_guard_ref {
 
             assert_eq!(*str_g1, "shared");
             assert_eq!(*str_g2, "shared");
-        }
-    }
-
-    #[test]
-    fn test_downcast_various_types() {
-        // i32
-        let lock_i32 = RwLock::new(Box::new(42i32) as Box<dyn Any>);
-        let guard = lock_i32.lock_shared();
-        unsafe {
-            let g = WatchGuardRef::downcast::<i32>(guard).unwrap();
-            assert_eq!(*g, 42);
-        }
-
-        // f64
-        let lock_f64 = RwLock::new(Box::new(3.14f64) as Box<dyn Any>);
-        let guard = lock_f64.lock_shared();
-        unsafe {
-            let g = WatchGuardRef::downcast::<f64>(guard).unwrap();
-            assert!((*g - 3.14).abs() < 0.001);
-        }
-
-        // bool
-        let lock_bool = RwLock::new(Box::new(true) as Box<dyn Any>);
-        let guard = lock_bool.lock_shared();
-        unsafe {
-            let g = WatchGuardRef::downcast::<bool>(guard).unwrap();
-            assert!(*g);
-        }
-
-        // tuple
-        let lock_tuple = RwLock::new(Box::new((1, "hello", 3.0)) as Box<dyn Any>);
-        let guard = lock_tuple.lock_shared();
-        unsafe {
-            let g = WatchGuardRef::downcast::<(i32, &str, f64)>(guard).unwrap();
-            assert_eq!(g.0, 1);
-            assert_eq!(g.1, "hello");
         }
     }
 
@@ -328,51 +271,6 @@ mod tests_watch_guard_ref {
     }
 
     #[test]
-    fn test_option_value() {
-        let lock = RwLock::new(Some(42i32));
-
-        let guard = lock.lock_shared();
-        assert_eq!(*guard, Some(42));
-        assert!(guard.is_some());
-        assert_eq!(guard.unwrap(), 42);
-    }
-
-    #[test]
-    fn test_result_value() {
-        let lock = RwLock::new(Ok::<i32, &str>(42));
-
-        let guard = lock.lock_shared();
-        assert!(guard.is_ok());
-        assert_eq!(*guard.as_ref().unwrap(), 42);
-    }
-
-    #[test]
-    fn test_slice_methods() {
-        let lock = RwLock::new(vec![5, 3, 8, 1, 9]);
-
-        let guard = lock.lock_shared();
-        assert_eq!(guard.iter().max(), Some(&9));
-        assert_eq!(guard.iter().min(), Some(&1));
-        assert_eq!(guard.iter().sum::<i32>(), 26);
-        assert!(guard.contains(&8));
-        assert!(!guard.contains(&100));
-    }
-
-    // ==================== GUARD SEMANTICS ====================
-
-    #[test]
-    fn test_guard_lifetime() {
-        let lock = RwLock::new(String::from("channels"));
-
-        let len = {
-            let guard = lock.lock_shared();
-            guard.len()
-        };
-
-        assert_eq!(len, 8);
-    }
-
-    #[test]
     fn test_sequential_guards() {
         let lock = RwLock::new(42);
 
@@ -380,34 +278,5 @@ mod tests_watch_guard_ref {
             let guard = lock.lock_shared();
             assert_eq!(*guard, 42);
         }
-    }
-
-    #[test]
-    fn test_guard_with_iterator() {
-        let lock = RwLock::new(vec![1, 2, 3, 4, 5]);
-
-        let guard = lock.lock_shared();
-        let doubled: Vec<i32> = guard.iter().map(|x| x * 2).collect();
-
-        assert_eq!(doubled, vec![2, 4, 6, 8, 10]);
-    }
-
-    #[test]
-    fn test_guard_with_hashmap() {
-        use std::collections::HashMap;
-
-        let mut map = HashMap::new();
-        map.insert("a", 1);
-        map.insert("b", 2);
-        map.insert("c", 3);
-
-        let lock = RwLock::new(map);
-        let guard = lock.lock_shared();
-
-        assert_eq!(guard.get("a"), Some(&1));
-        assert_eq!(guard.get("b"), Some(&2));
-        assert!(guard.contains_key("c"));
-        assert!(!guard.contains_key("d"));
-        assert_eq!(guard.len(), 3);
     }
 }

@@ -22,6 +22,19 @@ pub struct Backoff {
 }
 
 impl Backoff {
+    pub(crate) const fn with_limits(spin_limit: usize, yield_limit: usize) -> Self {
+        Self {
+            step: Cell::new(0),
+            spin_limit,
+            yield_limit,
+        }
+    }
+
+    // Keep waits short when another thread is copying a bounded payload.
+    pub(crate) const fn short() -> Self {
+        Self::with_limits(6, 10)
+    }
+
     /// Creates a new `Backoff` starting at step 0.
     ///
     /// This is a lightweight, non-allocating operation intended to be used per
@@ -52,6 +65,11 @@ impl Backoff {
             spin_limit,
             yield_limit,
         }
+    }
+
+    #[inline]
+    pub(crate) const fn with_same_limits(&self) -> Self {
+        Self::with_limits(self.spin_limit, self.yield_limit)
     }
 
     /// Resets the internal step counter to `0`.

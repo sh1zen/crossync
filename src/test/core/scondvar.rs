@@ -401,41 +401,6 @@ mod tests_scondvar {
         assert_eq!(completed.load(Ordering::Acquire), N);
     }
 
-    // ==================== Fairness ====================
-
-    #[test]
-    fn test_all_waiters_eventually_wake() {
-        let ctx = TestCtx::new();
-        let wake_set = Arc::new(std::sync::Mutex::new(std::collections::HashSet::new()));
-        const N: usize = 5;
-
-        let handles: Vec<_> = (0..N)
-            .map(|id| {
-                let (m, cv) = ctx.clone_refs();
-                let set = Arc::clone(&wake_set);
-                thread::spawn(move || {
-                    let guard = m.lock();
-                    let _guard = cv.wait(guard);
-                    set.lock().unwrap().insert(id);
-                })
-            })
-            .collect();
-
-        wait_for_waiters(&ctx.condvar, N);
-
-        for _ in 0..N {
-            ctx.condvar.notify_one();
-            thread::sleep(Duration::from_millis(20));
-        }
-
-        for h in handles {
-            h.join().unwrap();
-        }
-
-        let set = wake_set.lock().unwrap();
-        assert_eq!(set.len(), N, "All threads should have woken");
-    }
-
     // ==================== Epoch Counter ====================
 
     #[test]

@@ -1,6 +1,5 @@
 use crate::core::serial::SerialMutex;
 use crate::sync::{WatchGuardMut, WatchGuardRef};
-use crossbeam_utils::CachePadded;
 use std::cell::UnsafeCell;
 use std::mem::{self, MaybeUninit};
 use std::panic::{RefUnwindSafe, UnwindSafe};
@@ -9,22 +8,22 @@ use std::sync::atomic::{self, AtomicUsize, Ordering};
 /// Internal representation of the atomic cell.
 /// Provides interior mutability through a Mutex.
 /// Reference counting allows cloning the AtomicCell.
+#[repr(C)]
 struct Inner<T> {
-    /// Value stored in the cell, possibly uninitialized
-    val: UnsafeCell<MaybeUninit<T>>,
     /// Mutex protecting concurrent access
     state: SerialMutex,
-    /// Reference count for clone/drop semantics
-    ref_count: CachePadded<AtomicUsize>,
+    ref_count: AtomicUsize,
+    /// Value stored in the cell, possibly uninitialized
+    val: UnsafeCell<MaybeUninit<T>>,
 }
 
 impl<T> Inner<T> {
     /// Creates a new Inner cell containing `val`
     fn new(val: T) -> Self {
         Self {
-            val: UnsafeCell::new(MaybeUninit::new(val)),
             state: SerialMutex::new(),
-            ref_count: CachePadded::new(AtomicUsize::new(1)),
+            ref_count: AtomicUsize::new(1),
+            val: UnsafeCell::new(MaybeUninit::new(val)),
         }
     }
 }
@@ -61,9 +60,10 @@ impl<T> AtomicCell<T> {
     /// Shared (read-only) access via sync
     #[inline]
     pub fn get(&self) -> WatchGuardRef<'_, T> {
-        let lock: &SerialMutex = &self.inner().state;
+        let inner = self.inner();
+        let lock = &inner.state;
         let owner = lock.lock_read();
-        let val = unsafe { (&*self.inner().val.get()).assume_init_ref() };
+        let val = unsafe { (&*inner.val.get()).assume_init_ref() };
         WatchGuardRef::serial(val, lock, owner)
     }
 
@@ -76,10 +76,10 @@ impl<T> AtomicCell<T> {
     /// Exclusive mutable access via sync
     #[inline]
     pub fn get_mut(&self) -> WatchGuardMut<'_, T> {
-        let lock: &SerialMutex = &self.inner().state;
+        let inner = self.inner();
+        let lock = &inner.state;
         lock.lock_write();
-        let val = unsafe { (&mut *self.inner().val.get()).assume_init_mut() };
-        WatchGuardMut::serial(val, lock)
+        WatchGuardMut::serial(inner.val.get().cast(), lock)
     }
 
     /// Executes a closure while holding an exclusive guard.
@@ -131,12 +131,15 @@ impl<T> AtomicCell<T> {
     }
 
     /// Swap the value, returning the old one
+    #[inline]
     pub fn swap(&self, val: T) -> T {
-        let mut guard = self.get_mut();
-        mem::replace(&mut *guard, val)
+        let inner = self.inner();
+        // The cell owns an initialized value until its final handle drops.
+        unsafe { inner.state.replace(inner.val.get().cast(), val) }
     }
 
     /// Store a new value, dropping the old one
+    #[inline]
     pub fn store(&self, val: T) {
         drop(self.swap(val));
     }
@@ -145,7 +148,21 @@ impl<T> AtomicCell<T> {
 impl<T: Copy + Eq> AtomicCell<T> {
     /// Compare-and-swap: if current == stored, write new and return Ok(old).
     /// Otherwise return Err with the guard still held.
+    #[inline]
     pub fn compare_exchange(&self, current: T, new: T) -> Result<T, WatchGuardMut<'_, T>> {
+        let inner = self.inner();
+        if crate::core::is_builtin_scalar::<T>()
+            && let Some(hold) = inner.state.try_short_write()
+        {
+            let ptr = inner.val.get().cast::<T>();
+            let old = unsafe { ptr.read() };
+            if old == current {
+                unsafe { ptr.write(new) };
+                return Ok(old);
+            }
+            let hold = hold.promote();
+            return Err(WatchGuardMut::serial(ptr, hold.into_write()));
+        }
         let mut guard = self.get_mut();
         if *guard == current {
             let old = mem::replace(&mut *guard, new);

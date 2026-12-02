@@ -9,18 +9,6 @@ mod tests_mpmc {
     // ==================== CONSTRUCTION ====================
 
     #[test]
-    fn test_new_unbounded() {
-        let chan: Mpmc<i32> = Mpmc::new();
-        assert!(chan.try_recv().is_none());
-    }
-
-    #[test]
-    fn test_bounded() {
-        let chan: Mpmc<i32> = Mpmc::bounded(5);
-        assert!(chan.try_recv().is_none());
-    }
-
-    #[test]
     fn test_bounded_zero_is_unbounded() {
         let chan: Mpmc<i32> = Mpmc::bounded(0);
         // Dovrebbe comportarsi come unbounded
@@ -83,14 +71,6 @@ mod tests_mpmc {
     }
 
     #[test]
-    fn test_send_recv_blocking() {
-        let chan = Mpmc::new();
-
-        chan.send(100).unwrap();
-        assert_eq!(chan.recv(), Some(100));
-    }
-
-    #[test]
     fn test_fifo_order() {
         let chan = Mpmc::new();
 
@@ -101,19 +81,6 @@ mod tests_mpmc {
         for i in 0..10 {
             assert_eq!(chan.try_recv(), Some(i));
         }
-    }
-
-    #[test]
-    fn test_multiple_values() {
-        let chan = Mpmc::new();
-
-        chan.send("hello").unwrap();
-        chan.send("world").unwrap();
-        chan.send("!").unwrap();
-
-        assert_eq!(chan.try_recv(), Some("hello"));
-        assert_eq!(chan.try_recv(), Some("world"));
-        assert_eq!(chan.try_recv(), Some("!"));
         assert!(chan.try_recv().is_none());
     }
 
@@ -122,6 +89,7 @@ mod tests_mpmc {
     #[test]
     fn test_bounded_capacity() {
         let chan = Mpmc::bounded(2);
+        assert!(chan.try_recv().is_none());
 
         assert!(chan.send(1).is_ok());
         assert!(chan.send(2).is_ok());
@@ -139,37 +107,17 @@ mod tests_mpmc {
         assert!(chan.try_recv().is_none());
     }
 
-    #[test]
-    fn test_bounded_returns_value_on_error() {
-        let chan = Mpmc::bounded(1);
-        chan.send(1).unwrap();
-
-        let result = chan.send(2);
-        assert!(result.is_err());
-        assert_eq!(result.unwrap_err(), 2);
-    }
-
     // ==================== CLOSE ====================
 
     #[test]
-    fn test_close_rejects_send() {
-        let chan = Mpmc::new();
-        chan.send(10).unwrap();
-
-        chan.close();
-
-        // Send dopo close fallisce
-        assert!(chan.send(20).is_err());
-    }
-
-    #[test]
-    fn test_close_allows_drain() {
+    fn test_close_rejects_send_and_allows_drain() {
         let chan = Mpmc::new();
         chan.send(1).unwrap();
         chan.send(2).unwrap();
         chan.send(3).unwrap();
 
         chan.close();
+        assert_eq!(chan.send(4), Err(4));
 
         // Può ancora ricevere elementi esistenti
         assert_eq!(chan.try_recv(), Some(1));
@@ -302,19 +250,23 @@ mod tests_mpmc {
     fn test_single_producer_single_consumer() {
         let chan = Mpmc::new();
         let count = 100;
+        let start = Arc::new(Barrier::new(2));
 
-        let c = chan.clone();
+        let sender = chan.clone();
+        let producer_start = Arc::clone(&start);
         let producer = thread::spawn(move || {
+            producer_start.wait();
             for i in 0..count {
-                c.send(i).unwrap();
+                sender.send(i).unwrap();
+                thread::yield_now();
             }
         });
 
-        let c = chan.clone();
         let consumer = thread::spawn(move || {
+            start.wait();
             let mut received = Vec::new();
             for _ in 0..count {
-                if let Some(v) = c.recv() {
+                if let Some(v) = chan.recv() {
                     received.push(v);
                 }
             }
@@ -447,63 +399,7 @@ mod tests_mpmc {
         assert_eq!(received.load(Ordering::SeqCst), total_messages);
     }
 
-    #[test]
-    fn test_concurrent_send_recv() {
-        let chan = Mpmc::new();
-        let barrier = Arc::new(Barrier::new(2));
-
-        let c = chan.clone();
-        let b = barrier.clone();
-        let sender = thread::spawn(move || {
-            b.wait();
-            for i in 0..50 {
-                c.send(i).unwrap();
-                thread::yield_now();
-            }
-        });
-
-        let c = chan.clone();
-        let b = barrier.clone();
-        let receiver = thread::spawn(move || {
-            b.wait();
-            let mut received = Vec::new();
-            for _ in 0..50 {
-                if let Some(v) = c.recv() {
-                    received.push(v);
-                }
-            }
-            received
-        });
-
-        sender.join().unwrap();
-        let received = receiver.join().unwrap();
-
-        assert_eq!(received.len(), 50);
-    }
-
     // ==================== EDGE CASES ====================
-
-    #[test]
-    fn test_empty_recv_then_send() {
-        let chan = Mpmc::new();
-
-        assert!(chan.try_recv().is_none());
-        assert!(chan.try_recv().is_none());
-
-        chan.send(1).unwrap();
-        assert_eq!(chan.try_recv(), Some(1));
-    }
-
-    #[test]
-    fn test_complex_type() {
-        let chan = Mpmc::new();
-
-        chan.send(vec![1, 2, 3]).unwrap();
-        chan.send(vec![4, 5]).unwrap();
-
-        assert_eq!(chan.try_recv(), Some(vec![1, 2, 3]));
-        assert_eq!(chan.try_recv(), Some(vec![4, 5]));
-    }
 
     #[test]
     fn test_string_channel() {
@@ -544,7 +440,7 @@ mod tests_mpmc {
         let chan = Mpmc::bounded(1);
 
         assert!(chan.send(1).is_ok());
-        assert!(chan.send(2).is_err());
+        assert_eq!(chan.send(2), Err(2));
 
         assert_eq!(chan.try_recv(), Some(1));
 

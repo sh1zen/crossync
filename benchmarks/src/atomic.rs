@@ -29,25 +29,36 @@ fn word(component: &mut Component<'_>) {
                 "std Mutex", || Mutex::new(1usize) => $baseline);
         };
     }
-    locked!("with", |a, _| a.with(|v| *v), |a, _| *a.lock().unwrap());
-    locked!(
-        "with_mut / update",
-        |a, i| a.with_mut(|v| *v = i),
-        |a, i| *a.lock().unwrap() = i
-    );
+    case!(component, "with", "sum two words under one read lock", repeat(FAST),
+    || Atomic::new([1usize, 2]) => |a, _| a.with(|v| v[0] + v[1]),
+    "std Mutex", || Mutex::new([1usize, 2]) => |a, _| {
+        let v = a.lock().unwrap();
+        v[0] + v[1]
+    });
+    case!(component, "load_copy", "usize", repeat(FAST),
+        || Atomic::new(1usize) => |a, _| a.load_copy(),
+        "std Mutex", || Mutex::new(1usize) => |a, _| *a.lock().unwrap(),
+        "std AtomicUsize", || AtomicUsize::new(1) => |a, _| a.load(SeqCst));
+    locked!("with_mut", |a, i| a.with_mut(|v| *v = i), |a, i| *a
+        .lock()
+        .unwrap() =
+        i);
     locked!("replace_with", |a, _| a.replace_with(|v| v + 1), |a, _| {
         let mut v = a.lock().unwrap();
         let new = *v + 1;
         mem::replace(&mut *v, new)
     });
-    word!("load / load_copy", |a, _| a.load(), |a, _| a.load(SeqCst));
+    word!("load", |a, _| a.load(), |a, _| a.load(SeqCst));
     word!("store", |a, i| a.store(i), |a, i| a.store(i, SeqCst));
-    word!("swap / swap_copy", |a, i| a.swap(i), |a, i| a
-        .swap(i, SeqCst));
-    case!(component, "compare_exchange / compare_exchange_weak", "usize", repeat(FAST),
-        || Atomic::new(1usize) => |a, _| a.compare_exchange(1, 1),
+    word!("swap_copy", |a, i| a.swap_copy(i), |a, i| a.swap(i, SeqCst));
+    case!(component, "compare_exchange", "usize, replace the expected value", repeat(FAST),
+        || Atomic::new(0usize) => |a, i| a.compare_exchange(i, i + 1).unwrap(),
+        "std AtomicUsize", || AtomicUsize::new(0) =>
+            |a, i| a.compare_exchange(i, i + 1, SeqCst, SeqCst).unwrap());
+    case!(component, "compare_exchange", "usize, mismatch", repeat(FAST),
+        || Atomic::new(1usize) => |a, _| a.compare_exchange(0, 2),
         "std AtomicUsize", || AtomicUsize::new(1) =>
-            |a, _| a.compare_exchange(1, 1, SeqCst, SeqCst));
+            |a, _| a.compare_exchange(0, 2, SeqCst, SeqCst));
     word!(
         "fetch_update",
         |a, _| a.fetch_update(|v| Some(v + 1)),
@@ -105,19 +116,10 @@ fn boolean_and_nand(component: &mut Component<'_>) {
 }
 
 fn owned_values(component: &mut Component<'_>) {
-    macro_rules! string {
-        ($method:ident($($arg:expr),*), $mode:ident($count:expr)) => {
-            case!(component, stringify!($method), "String, initially 16 bytes", $mode($count),
-                || Atomic::new("crossync example".to_owned()) => |a, _| a.$method($($arg),*),
-                "std Mutex", || Mutex::new("crossync example".to_owned()) =>
-                    |a, _| a.lock().unwrap().$method($($arg),*));
-        };
-    }
-    string!(push_str("abc"), repeat(2_000));
-    string!(clear(), batch(BATCH));
-    case!(component, "load", "clone a 16-byte String", repeat(FAST),
-        || Atomic::new("crossync example".to_owned()) => |a, _| a.load(),
-        "std Mutex", || Mutex::new("crossync example".to_owned()) => |a, _| a.lock().unwrap().clone());
+    case!(component, "push_str", "String, initially 16 bytes", repeat(2_000),
+        || Atomic::new("crossync example".to_owned()) => |a, _| a.push_str("abc"),
+        "std Mutex", || Mutex::new("crossync example".to_owned()) =>
+            |a, _| a.lock().unwrap().push_str("abc"));
 
     macro_rules! vec {
         ($method:ident($($arg:expr),*), $mode:ident($count:expr)) => {
@@ -131,6 +133,7 @@ fn owned_values(component: &mut Component<'_>) {
     vec![pop(), batch(BATCH)];
     vec![clear(), batch(BATCH)];
     vec![extend(0..8), repeat(2_000)];
+    vec![len(), repeat(FAST)];
 
     macro_rules! option {
         ($method:ident($($arg:expr),*), $mode:ident($count:expr)) => {
@@ -144,9 +147,9 @@ fn owned_values(component: &mut Component<'_>) {
 }
 
 fn cell(component: &mut Component<'_>) {
-    case!(component, "new", "usize, construct and drop", repeat(FAST),
+    case!(component, "new", "usize, construct and drop a cloneable handle", repeat(FAST),
         || () => |_, i| AtomicCell::new(i),
-        "Crossbeam AtomicCell", || () => |_, i| BeamCell::new(i),
+        "Arc<Crossbeam AtomicCell>", || () => |_, i| Arc::new(BeamCell::new(i)),
         "Arc<Mutex>", || () => |_, i| Arc::new(Mutex::new(i)));
     macro_rules! access {
         ($method:literal, $op:expr, $baseline:expr) => {
@@ -155,15 +158,14 @@ fn cell(component: &mut Component<'_>) {
                 "std Mutex", || Mutex::new(1usize) => $baseline);
         };
     }
-    access!("get / with", |a, _| *a.get(), |a, _| *a.lock().unwrap());
-    access!(
-        "get_mut / with_mut / update",
-        |a, i| *a.get_mut() = i,
-        |a, i| *a.lock().unwrap() = i
-    );
+    access!("get", |a, _| *a.get(), |a, _| *a.lock().unwrap());
+    access!("get_mut", |a, i| *a.get_mut() = i, |a, i| *a
+        .lock()
+        .unwrap() = i);
     case!(component, "into_inner", "usize, sole owner", batch(BATCH),
         || Some(AtomicCell::new(1usize)) => |a, _| a.take().unwrap().into_inner(),
-        "Crossbeam AtomicCell", || Some(BeamCell::new(1usize)) => |a, _| a.take().unwrap().into_inner(),
+        "Arc<Crossbeam AtomicCell>", || Some(Arc::new(BeamCell::new(1usize))) =>
+            |a, _| Arc::try_unwrap(a.take().unwrap()).unwrap().into_inner(),
         "Arc<Mutex>", || Some(Arc::new(Mutex::new(1usize))) =>
             |a, _| Arc::try_unwrap(a.take().unwrap()).unwrap().into_inner().unwrap());
     macro_rules! copy {
@@ -177,11 +179,20 @@ fn cell(component: &mut Component<'_>) {
     copy!("store", |a, i| a.store(i), |a, i| a.store(i));
     copy!(
         "compare_exchange",
-        |a, _| a.compare_exchange(1, 1).unwrap(),
-        |a, _| a.compare_exchange(1, 1).unwrap()
+        |a, i| a.compare_exchange(i + 1, i + 2).unwrap(),
+        |a, i| a.compare_exchange(i + 1, i + 2).unwrap()
     );
     case!(component, "compare_exchange", "usize, mismatch and drop returned guard", repeat(FAST),
-        || AtomicCell::new(1usize) => |a, _| *a.compare_exchange(0, 2).unwrap_err());
+    || AtomicCell::new(1usize) => |a, _| *a.compare_exchange(0, 2).unwrap_err(),
+    "std Mutex", || Mutex::new(1usize) => |a, _| {
+        let mut guard = a.lock().unwrap();
+        let result = if *guard == 0 {
+            Ok(mem::replace(&mut *guard, 2))
+        } else {
+            Err(guard)
+        };
+        *result.unwrap_err()
+    });
     case!(component, "Clone::clone", "clone and drop nonfinal handle", repeat(FAST),
         || AtomicCell::new(1usize) => |a, _| a.clone(),
         "Arc<Mutex>", || Arc::new(Mutex::new(1usize)) => |a, _| Arc::clone(a));

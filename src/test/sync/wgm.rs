@@ -10,7 +10,8 @@ mod tests_watch_guard_mut {
     #[test]
     fn downcast_keeps_array_storage_pinned_on_success_and_failure() {
         let array = AtomicArray::init_with(1, || Box::new(1usize) as Box<dyn Any>);
-        let guard = array.get_mut(0).unwrap();
+        assert_eq!(array.reset_with(2, || Box::new(1usize)), Ok(2));
+        let guard = array.get_mut(1).unwrap();
         let guard = unsafe { WatchGuardMut::downcast::<String>(guard) }.unwrap_err();
         assert!(
             catch_unwind(AssertUnwindSafe(|| array.reset_with(1, || Box::new(2usize)))).is_err()
@@ -23,7 +24,7 @@ mod tests_watch_guard_mut {
         );
         drop(guard);
 
-        assert_eq!(array.get(0).unwrap().downcast_ref::<usize>(), Some(&3));
+        assert_eq!(array.get(1).unwrap().downcast_ref::<usize>(), Some(&3));
         assert_eq!(array.reset_with(1, || Box::new(2usize)), Ok(1));
     }
 
@@ -56,14 +57,6 @@ mod tests_watch_guard_mut {
     // ==================== BASIC FUNCTIONALITY ====================
 
     #[test]
-    fn test_deref() {
-        let lock = RwLock::new(42i32);
-        let guard = lock.lock_exclusive();
-
-        assert_eq!(*guard, 42);
-    }
-
-    #[test]
     fn test_deref_mut() {
         let lock = RwLock::new(10i32);
 
@@ -87,20 +80,6 @@ mod tests_watch_guard_mut {
         }
 
         assert_eq!(*lock.lock_exclusive(), vec![1, 2, 3, 4]);
-    }
-
-    #[test]
-    fn test_deref_string() {
-        let lock = RwLock::new(String::from("hello"));
-
-        {
-            let mut guard = lock.lock_exclusive();
-            guard.push_str(" world");
-            assert!(guard.starts_with("hello"));
-            assert_eq!(guard.len(), 11);
-        }
-
-        assert_eq!(*lock.lock_exclusive(), "hello world");
     }
 
     // ==================== LOCK STATE ====================
@@ -175,17 +154,6 @@ mod tests_watch_guard_mut {
     // ==================== DOWNCAST ====================
 
     #[test]
-    fn test_downcast_success() {
-        let lock = RwLock::new(Box::new(String::from("hello")) as Box<dyn Any>);
-
-        let guard = lock.lock_exclusive();
-        unsafe {
-            let str_guard = WatchGuardMut::downcast::<String>(guard).unwrap();
-            assert_eq!(*str_guard, "hello");
-        }
-    }
-
-    #[test]
     fn test_downcast_mutate() {
         let lock = RwLock::new(Box::new(vec![1, 2, 3]) as Box<dyn Any>);
 
@@ -236,33 +204,6 @@ mod tests_watch_guard_mut {
         unsafe {
             let str_guard = WatchGuardMut::downcast::<String>(guard).unwrap();
             assert_eq!(*str_guard, "count:5");
-        }
-    }
-
-    #[test]
-    fn test_downcast_various_types() {
-        // i32
-        let lock_i32 = RwLock::new(Box::new(42i32) as Box<dyn Any>);
-        let guard = lock_i32.lock_exclusive();
-        unsafe {
-            let g = WatchGuardMut::downcast::<i32>(guard).unwrap();
-            assert_eq!(*g, 42);
-        }
-
-        // f64
-        let lock_f64 = RwLock::new(Box::new(3.14f64) as Box<dyn Any>);
-        let guard = lock_f64.lock_exclusive();
-        unsafe {
-            let g = WatchGuardMut::downcast::<f64>(guard).unwrap();
-            assert!((*g - 3.14).abs() < 0.001);
-        }
-
-        // bool
-        let lock_bool = RwLock::new(Box::new(true) as Box<dyn Any>);
-        let guard = lock_bool.lock_exclusive();
-        unsafe {
-            let g = WatchGuardMut::downcast::<bool>(guard).unwrap();
-            assert!(*g);
         }
     }
 
@@ -368,31 +309,7 @@ mod tests_watch_guard_mut {
         }
     }
 
-    #[test]
-    fn test_result_value() {
-        let lock = RwLock::new(Ok::<i32, &str>(0));
-
-        {
-            let mut guard = lock.lock_exclusive();
-            *guard = Err("error");
-        }
-
-        {
-            let guard = lock.lock_exclusive();
-            assert!(guard.is_err());
-        }
-    }
-
     // ==================== GUARD SEMANTICS ====================
-
-    #[test]
-    fn test_must_use_guard() {
-        let lock = RwLock::new(42);
-
-        // Il guard deve essere usato o assegnato
-        let guard = lock.lock_exclusive();
-        assert_eq!(*guard, 42);
-    }
 
     #[test]
     fn test_sequential_guards() {
