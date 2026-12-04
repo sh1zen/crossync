@@ -224,452 +224,452 @@ Crossync 0.3.0 · windows/x86_64. Median of 7 trials after one warm-up.
 
 | crossync component | Workload | crossync | Comparison | std | Crossbeam | DashMap | parking_lot | spin |
 | --- | --- | ---: | --- | --- | --- | --- | --- | --- |
-| `Atomic` | `with` · sum two words under one read lock | 15.19 ns/op | [slower] | `Mutex` 13.04 ns/op | — | — | — | — |
-| `Atomic` | `load_copy` · usize | 7.54 ns/op | [slower] | `Mutex` 13.54 ns/op<br>`AtomicUsize` 0.45 ns/op | — | — | — | — |
-| `Atomic` | `with_mut` · usize | 15.04 ns/op | [faster] | `Mutex` 17.00 ns/op | — | — | — | — |
-| `Atomic` | `replace_with` · usize | 17.84 ns/op | [slower] | `Mutex` 17.75 ns/op | — | — | — | — |
-| `Atomic` | `load` · usize | 8.50 ns/op | [slower] | `AtomicUsize` 0.51 ns/op | — | — | — | — |
-| `Atomic` | `store` · usize | 8.48 ns/op | — | `AtomicUsize` 8.48 ns/op | — | — | — | — |
-| `Atomic` | `swap_copy` · usize | 8.47 ns/op | [faster] | `AtomicUsize` 8.49 ns/op | — | — | — | — |
-| `Atomic` | `compare_exchange` · usize, replace the expected value | 8.49 ns/op | [faster] | `AtomicUsize` 8.83 ns/op | — | — | — | — |
-| `Atomic` | `compare_exchange` · usize, mismatch | 8.24 ns/op | [faster] | `AtomicUsize` 8.53 ns/op | — | — | — | — |
-| `Atomic` | `fetch_update` · usize | 14.68 ns/op | [slower] | `AtomicUsize` 11.04 ns/op | — | — | — | — |
-| `Atomic` | `fetch_add` · usize | 9.13 ns/op | [faster] | `AtomicUsize` 9.77 ns/op | — | — | — | — |
-| `Atomic` | `fetch_sub` · usize, decrement from 100,000 | 9.39 ns/op | [faster] | `AtomicUsize` 9.86 ns/op | — | — | — | — |
-| `Atomic` | `fetch_and_bits` · usize | 9.33 ns/op | [faster] | `AtomicUsize` 12.75 ns/op | — | — | — | — |
-| `Atomic` | `fetch_or_bits` · usize | 9.49 ns/op | [faster] | `AtomicUsize` 12.71 ns/op | — | — | — | — |
-| `Atomic` | `fetch_xor_bits` · usize | 9.45 ns/op | [faster] | `AtomicUsize` 12.83 ns/op | — | — | — | — |
-| `Atomic` | `fetch_max` · usize | 9.13 ns/op | [faster] | `AtomicUsize` 12.74 ns/op | — | — | — | — |
-| `Atomic` | `fetch_min` · usize, decreasing operands | 9.18 ns/op | [faster] | `AtomicUsize` 12.95 ns/op | — | — | — | — |
-| `Atomic` | `fetch_and` · bool | 9.32 ns/op | [faster] | `AtomicBool` 12.39 ns/op | — | — | — | — |
-| `Atomic` | `fetch_or` · bool | 9.12 ns/op | [faster] | `AtomicBool` 12.29 ns/op | — | — | — | — |
-| `Atomic` | `fetch_xor` · bool | 9.18 ns/op | [faster] | `AtomicBool` 12.30 ns/op | — | — | — | — |
-| `Atomic` | `fetch_nand` · bool | 9.05 ns/op | [faster] | `AtomicBool` 10.85 ns/op | — | — | — | — |
-| `Atomic` | `fetch_nand` · i32 | 9.33 ns/op | [faster] | `AtomicI32` 13.04 ns/op | — | — | — | — |
-| `Atomic` | `fetch_nand` · usize | 9.20 ns/op | [faster] | `AtomicUsize` 12.81 ns/op | — | — | — | — |
-| `Atomic` | `fetch_nand` · u128 | 9.23 ns/op | [faster] | `Mutex` 19.02 ns/op | — | — | — | — |
-| `Atomic` | `push_str` · String, initially 16 bytes | 10.25 ns/op | [faster] | `Mutex` 19.10 ns/op | — | — | — | — |
-| `Atomic` | `push` · Vec&lt;usize>, initially 8 elements | 11.60 ns/op | [faster] | `Mutex` 18.70 ns/op | — | — | — | — |
-| `Atomic` | `pop` · Vec&lt;usize>, initially 8 elements | 9.38 ns/op | [faster] | `Mutex` 16.41 ns/op | — | — | — | — |
-| `Atomic` | `clear` · Vec&lt;usize>, initially 8 elements | 9.77 ns/op | [faster] | `Mutex` 16.02 ns/op | — | — | — | — |
-| `Atomic` | `extend` · Vec&lt;usize>, initially 8 elements | 47.85 ns/op | [faster] | `Mutex` 51.20 ns/op | — | — | — | — |
-| `Atomic` | `len` · Vec&lt;usize>, initially 8 elements | 8.85 ns/op | [faster] | `Mutex` 16.71 ns/op | — | — | — | — |
-| `Atomic` | `take` · Option&lt;usize>, initially Some(1) | 9.77 ns/op | [faster] | `Mutex` 16.02 ns/op | — | — | — | — |
-| `Atomic` | `replace` · Option&lt;usize>, initially Some(1) | 9.49 ns/op | [faster] | `Mutex` 15.18 ns/op | — | — | — | — |
-| `Atomic` | `with` / `with_mut` · matrix, 1 workers, shared, 8 B | 15.49 ns/op | [slower] | `Mutex` 14.07 ns/op | — | — | `Mutex` 12.70 ns/op | — |
-| `Atomic` | `with` / `with_mut` · matrix, 1 workers, shared, 8 B (p99) | 0.04 µs/op | — | `Mutex` 0.04 µs/op | — | — | `Mutex` 0.05 µs/op | — |
-| `Atomic` | `load_copy` / `swap_copy` · matrix, 1 workers, shared, 8 B | 8.36 ns/op | [faster] | `Mutex` 15.82 ns/op | — | — | `Mutex` 13.60 ns/op | — |
-| `Atomic` | `load_copy` / `swap_copy` · matrix, 1 workers, shared, 8 B (p99) | 0.04 µs/op | — | `Mutex` 0.04 µs/op | — | — | `Mutex` 0.05 µs/op | — |
-| `Atomic` | `nested read` · matrix, 1 workers, shared, 8 B | 19.86 ns/op | [slower] | — | — | — | `ReentrantMutex` 15.35 ns/op | — |
-| `Atomic` | `nested read` · matrix, 1 workers, shared, 8 B (p99) | 0.04 µs/op | — | — | — | — | `ReentrantMutex` 0.04 µs/op | — |
-| `Atomic` | `nested read` · matrix, 1 workers, shared, 4096 B | 19.71 ns/op | [slower] | — | — | — | `ReentrantMutex` 17.65 ns/op | — |
-| `Atomic` | `nested read` · matrix, 1 workers, shared, 4096 B (p99) | 0.04 µs/op | — | — | — | — | `ReentrantMutex` 0.04 µs/op | — |
-| `Atomic` | `with` / `with_mut` · matrix, 1 workers, shared, 4096 B | 21.96 ns/op | [slower] | `Mutex` 18.06 ns/op | — | — | `Mutex` 18.89 ns/op | — |
-| `Atomic` | `with` / `with_mut` · matrix, 1 workers, shared, 4096 B (p99) | 0.05 µs/op | [slower] | `Mutex` 0.04 µs/op | — | — | `Mutex` 0.04 µs/op | — |
-| `Atomic` | `load_copy` / `swap_copy` · matrix, 1 workers, disjoint, 64 B | 10.96 ns/op | [faster] | `Mutex` 21.79 ns/op | — | — | `Mutex` 18.19 ns/op | — |
-| `Atomic` | `load_copy` / `swap_copy` · matrix, 1 workers, disjoint, 64 B (p99) | 0.08 µs/op | — | `Mutex` 0.08 µs/op | — | — | `Mutex` 0.08 µs/op | — |
-| `Atomic` | `load String` · matrix, 1 workers, shared, 16 B | 50.04 ns/op | [faster] | `Mutex` 64.98 ns/op | — | — | `Mutex` 50.49 ns/op | — |
-| `Atomic` | `load String` · matrix, 1 workers, shared, 16 B (p99) | 0.10 µs/op | — | `Mutex` 0.10 µs/op | — | — | `Mutex` 0.10 µs/op | — |
-| `Atomic` | `pop` / `push Vec` · matrix, 1 workers, shared, 16 B | 16.97 ns/op | [faster] | `Mutex` 30.18 ns/op | — | — | `Mutex` 28.39 ns/op | — |
-| `Atomic` | `pop` / `push Vec` · matrix, 1 workers, shared, 16 B (p99) | 0.04 µs/op | [faster] | `Mutex` 0.06 µs/op | — | — | `Mutex` 0.06 µs/op | — |
-| `Atomic` | `load String` · matrix, 1 workers, shared, 4096 B | 103.31 ns/op | [slower] | `Mutex` 110.20 ns/op | — | — | `Mutex` 99.07 ns/op | — |
-| `Atomic` | `load String` · matrix, 1 workers, shared, 4096 B (p99) | 0.15 µs/op | [faster] | `Mutex` 0.20 µs/op | — | — | `Mutex` 0.19 µs/op | — |
-| `Atomic` | `pop` / `push Vec` · matrix, 1 workers, shared, 4096 B | 16.88 ns/op | [faster] | `Mutex` 31.70 ns/op | — | — | `Mutex` 29.93 ns/op | — |
-| `Atomic` | `pop` / `push Vec` · matrix, 1 workers, shared, 4096 B (p99) | 0.05 µs/op | [faster] | `Mutex` 0.06 µs/op | — | — | `Mutex` 0.06 µs/op | — |
-| `Atomic` | `load String` · matrix, 1 workers, disjoint, 256 B | 51.49 ns/op | [faster] | `Mutex` 72.17 ns/op | — | — | `Mutex` 56.25 ns/op | — |
-| `Atomic` | `load String` · matrix, 1 workers, disjoint, 256 B (p99) | 0.17 µs/op | — | `Mutex` 0.17 µs/op | — | — | `Mutex` 0.18 µs/op | — |
-| `Atomic` | `with` / `with_mut` · matrix, 2 workers, shared, 8 B | 23.88 ns/op | [faster] | `Mutex` 36.65 ns/op | — | — | `Mutex` 24.79 ns/op | — |
-| `Atomic` | `with` / `with_mut` · matrix, 2 workers, shared, 8 B (p99) | 0.81 µs/op | [faster] | `Mutex` 1.41 µs/op | — | — | `Mutex` 1.46 µs/op | — |
-| `Atomic` | `load_copy` / `swap_copy` · matrix, 2 workers, shared, 8 B | 8.82 ns/op | [faster] | `Mutex` 56.10 ns/op | — | — | `Mutex` 20.11 ns/op | — |
-| `Atomic` | `load_copy` / `swap_copy` · matrix, 2 workers, shared, 8 B (p99) | 0.08 µs/op | [faster] | `Mutex` 1.98 µs/op | — | — | `Mutex` 1.68 µs/op | — |
-| `Atomic` | `with` / `with_mut` · matrix, 4 workers, shared, 8 B | 29.99 ns/op | [faster] | `Mutex` 81.69 ns/op | — | — | `Mutex` 51.38 ns/op | — |
-| `Atomic` | `with` / `with_mut` · matrix, 4 workers, shared, 8 B (p99) | 1.63 µs/op | [faster] | `Mutex` 6.03 µs/op | — | — | `Mutex` 4.94 µs/op | — |
-| `Atomic` | `load_copy` / `swap_copy` · matrix, 4 workers, shared, 8 B | 11.22 ns/op | [faster] | `Mutex` 95.84 ns/op | — | — | `Mutex` 58.65 ns/op | — |
-| `Atomic` | `load_copy` / `swap_copy` · matrix, 4 workers, shared, 8 B (p99) | 0.65 µs/op | [faster] | `Mutex` 5.99 µs/op | — | — | `Mutex` 5.40 µs/op | — |
-| `Atomic` | `nested read` · matrix, 4 workers, shared, 8 B | 36.05 ns/op | [faster] | — | — | — | `ReentrantMutex` 87.63 ns/op | — |
-| `Atomic` | `nested read` · matrix, 4 workers, shared, 8 B (p99) | 1.63 µs/op | [faster] | — | — | — | `ReentrantMutex` 4.98 µs/op | — |
-| `Atomic` | `nested read` · matrix, 4 workers, shared, 4096 B | 28.90 ns/op | [faster] | — | — | — | `ReentrantMutex` 103.35 ns/op | — |
-| `Atomic` | `nested read` · matrix, 4 workers, shared, 4096 B (p99) | 0.72 µs/op | [faster] | — | — | — | `ReentrantMutex` 5.87 µs/op | — |
-| `Atomic` | `with` / `with_mut` · matrix, 4 workers, shared, 4096 B | 27.83 ns/op | [faster] | `Mutex` 107.78 ns/op | — | — | `Mutex` 81.46 ns/op | — |
-| `Atomic` | `with` / `with_mut` · matrix, 4 workers, shared, 4096 B (p99) | 1.24 µs/op | [faster] | `Mutex` 8.32 µs/op | — | — | `Mutex` 7.48 µs/op | — |
-| `Atomic` | `load_copy` / `swap_copy` · matrix, 4 workers, disjoint, 64 B | 7.03 ns/op | [faster] | `Mutex` 11.70 ns/op | — | — | `Mutex` 10.00 ns/op | — |
-| `Atomic` | `load_copy` / `swap_copy` · matrix, 4 workers, disjoint, 64 B (p99) | 0.12 µs/op | [faster] | `Mutex` 0.17 µs/op | — | — | `Mutex` 0.15 µs/op | — |
-| `Atomic` | `load String` · matrix, 4 workers, shared, 16 B | 88.81 ns/op | [faster] | `Mutex` 251.63 ns/op | — | — | `Mutex` 262.94 ns/op | — |
-| `Atomic` | `load String` · matrix, 4 workers, shared, 16 B (p99) | 3.25 µs/op | [faster] | `Mutex` 12.63 µs/op | — | — | `Mutex` 18.73 µs/op | — |
-| `Atomic` | `pop` / `push Vec` · matrix, 4 workers, shared, 16 B | 29.01 ns/op | [faster] | `Mutex` 273.73 ns/op | — | — | `Mutex` 265.92 ns/op | — |
-| `Atomic` | `pop` / `push Vec` · matrix, 4 workers, shared, 16 B (p99) | 0.66 µs/op | [faster] | `Mutex` 19.21 µs/op | — | — | `Mutex` 16.81 µs/op | — |
-| `Atomic` | `load String` · matrix, 4 workers, shared, 4096 B | 166.42 ns/op | [faster] | `Mutex` 440.82 ns/op | — | — | `Mutex` 632.19 ns/op | — |
-| `Atomic` | `load String` · matrix, 4 workers, shared, 4096 B (p99) | 31.10 µs/op | [slower] | `Mutex` 17.57 µs/op | — | — | `Mutex` 48.46 µs/op | — |
-| `Atomic` | `pop` / `push Vec` · matrix, 4 workers, shared, 4096 B | 20.16 ns/op | [faster] | `Mutex` 208.55 ns/op | — | — | `Mutex` 193.87 ns/op | — |
-| `Atomic` | `pop` / `push Vec` · matrix, 4 workers, shared, 4096 B (p99) | 0.35 µs/op | [faster] | `Mutex` 15.41 µs/op | — | — | `Mutex` 16.15 µs/op | — |
-| `Atomic` | `load String` · matrix, 4 workers, disjoint, 256 B | 38.85 ns/op | [slower] | `Mutex` 36.76 ns/op | — | — | `Mutex` 44.26 ns/op | — |
-| `Atomic` | `load String` · matrix, 4 workers, disjoint, 256 B (p99) | 0.31 µs/op | [slower] | `Mutex` 0.33 µs/op | — | — | `Mutex` 0.30 µs/op | — |
-| `Atomic` | `with` / `with_mut` · matrix, 8 workers, shared, 8 B | 38.93 ns/op | [faster] | `Mutex` 102.44 ns/op | — | — | `Mutex` 269.47 ns/op | — |
-| `Atomic` | `with` / `with_mut` · matrix, 8 workers, shared, 8 B (p99) | 4.24 µs/op | [faster] | `Mutex` 15.00 µs/op | — | — | `Mutex` 26.16 µs/op | — |
-| `Atomic` | `load_copy` / `swap_copy` · matrix, 8 workers, shared, 8 B | 13.96 ns/op | [faster] | `Mutex` 108.57 ns/op | — | — | `Mutex` 219.81 ns/op | — |
-| `Atomic` | `load_copy` / `swap_copy` · matrix, 8 workers, shared, 8 B (p99) | 0.71 µs/op | [faster] | `Mutex` 14.32 µs/op | — | — | `Mutex` 28.74 µs/op | — |
-| `Atomic` | `with` / `with_mut` · matrix, 16 workers, shared, 8 B | 46.63 ns/op | [faster] | `Mutex` 106.62 ns/op | — | — | `Mutex` 104.99 ns/op | — |
-| `Atomic` | `with` / `with_mut` · matrix, 16 workers, shared, 8 B (p99) | 12.78 µs/op | [faster] | `Mutex` 26.50 µs/op | — | — | `Mutex` 18.34 µs/op | — |
-| `Atomic` | `load_copy` / `swap_copy` · matrix, 16 workers, shared, 8 B | 18.22 ns/op | [faster] | `Mutex` 113.38 ns/op | — | — | `Mutex` 174.80 ns/op | — |
-| `Atomic` | `load_copy` / `swap_copy` · matrix, 16 workers, shared, 8 B (p99) | 2.21 µs/op | [faster] | `Mutex` 27.09 µs/op | — | — | `Mutex` 27.04 µs/op | — |
-| `Atomic` | `nested read` · matrix, 16 workers, shared, 8 B | 39.11 ns/op | [faster] | — | — | — | `ReentrantMutex` 339.41 ns/op | — |
-| `Atomic` | `nested read` · matrix, 16 workers, shared, 8 B (p99) | 12.03 µs/op | [faster] | — | — | — | `ReentrantMutex` 43.89 µs/op | — |
-| `Atomic` | `nested read` · matrix, 16 workers, shared, 4096 B | 37.94 ns/op | [faster] | — | — | — | `ReentrantMutex` 313.04 ns/op | — |
-| `Atomic` | `nested read` · matrix, 16 workers, shared, 4096 B (p99) | 6.78 µs/op | [faster] | — | — | — | `ReentrantMutex` 41.38 µs/op | — |
-| `Atomic` | `with` / `with_mut` · matrix, 16 workers, shared, 4096 B | 36.18 ns/op | [faster] | `Mutex` 114.47 ns/op | — | — | `Mutex` 174.59 ns/op | — |
-| `Atomic` | `with` / `with_mut` · matrix, 16 workers, shared, 4096 B (p99) | 12.46 µs/op | [faster] | `Mutex` 25.56 µs/op | — | — | `Mutex` 32.01 µs/op | — |
-| `Atomic` | `load_copy` / `swap_copy` · matrix, 16 workers, disjoint, 64 B | 4.77 ns/op | [faster] | `Mutex` 6.00 ns/op | — | — | `Mutex` 5.98 ns/op | — |
-| `Atomic` | `load_copy` / `swap_copy` · matrix, 16 workers, disjoint, 64 B (p99) | 0.16 µs/op | — | `Mutex` 0.16 µs/op | — | — | `Mutex` 0.16 µs/op | — |
-| `Atomic` | `load String` · matrix, 16 workers, shared, 16 B | 125.64 ns/op | [faster] | `Mutex` 237.50 ns/op | — | — | `Mutex` 787.71 ns/op | — |
-| `Atomic` | `load String` · matrix, 16 workers, shared, 16 B (p99) | 47.55 µs/op | [slower] | `Mutex` 47.47 µs/op | — | — | `Mutex` 81.70 µs/op | — |
-| `Atomic` | `pop` / `push Vec` · matrix, 16 workers, shared, 16 B | 34.17 ns/op | [faster] | `Mutex` 197.94 ns/op | — | — | `Mutex` 560.55 ns/op | — |
-| `Atomic` | `pop` / `push Vec` · matrix, 16 workers, shared, 16 B (p99) | 2.19 µs/op | [faster] | `Mutex` 56.33 µs/op | — | — | `Mutex` 68.30 µs/op | — |
-| `Atomic` | `load String` · matrix, 16 workers, shared, 4096 B | 174.08 ns/op | [faster] | `Mutex` 333.87 ns/op | — | — | `Mutex` 1122.64 ns/op | — |
-| `Atomic` | `load String` · matrix, 16 workers, shared, 4096 B (p99) | 80.41 µs/op | [slower] | `Mutex` 53.04 µs/op | — | — | `Mutex` 126.35 µs/op | — |
-| `Atomic` | `pop` / `push Vec` · matrix, 16 workers, shared, 4096 B | 30.32 ns/op | [faster] | `Mutex` 194.35 ns/op | — | — | `Mutex` 642.66 ns/op | — |
-| `Atomic` | `pop` / `push Vec` · matrix, 16 workers, shared, 4096 B (p99) | 10.90 µs/op | [faster] | `Mutex` 52.00 µs/op | — | — | `Mutex` 74.85 µs/op | — |
-| `Atomic` | `load String` · matrix, 16 workers, disjoint, 256 B | 18.93 ns/op | [slower] | `Mutex` 19.21 ns/op | — | — | `Mutex` 18.50 ns/op | — |
-| `Atomic` | `load String` · matrix, 16 workers, disjoint, 256 B (p99) | 0.34 µs/op | [slower] | `Mutex` 0.33 µs/op | — | — | `Mutex` 0.33 µs/op | — |
-| `Atomic` | `with` / `with_mut` · matrix, 32 workers, shared, 8 B | 49.72 ns/op | [faster] | `Mutex` 91.75 ns/op | — | — | `Mutex` 184.75 ns/op | — |
-| `Atomic` | `with` / `with_mut` · matrix, 32 workers, shared, 8 B (p99) | 12.97 µs/op | [faster] | `Mutex` 25.78 µs/op | — | — | `Mutex` 45.08 µs/op | — |
-| `Atomic` | `load_copy` / `swap_copy` · matrix, 32 workers, shared, 8 B | 19.68 ns/op | [faster] | `Mutex` 101.43 ns/op | — | — | `Mutex` 39.23 ns/op | — |
-| `Atomic` | `load_copy` / `swap_copy` · matrix, 32 workers, shared, 8 B (p99) | 1.44 µs/op | [faster] | `Mutex` 23.82 µs/op | — | — | `Mutex` 32.80 µs/op | — |
-| `Atomic` | `fetch_add` · 4 writers, one shared counter | 9.09 ns/op | [faster] | `AtomicUsize` 12.62 ns/op<br>`Mutex` 94.25 ns/op | — | — | — | — |
-| `AtomicArray` | `new` · construct and drop a cloneable handle to 32 empty slots | 57.42 ns/op | [faster] | `Arc<Mutex<Vec>>` 104.30 ns/op | — | — | `Arc<Mutex<Vec>>` 103.91 ns/op | — |
-| `AtomicArray` | `with_capacity` · construct and drop a cloneable handle to 256 empty slots | 80.47 ns/op | [faster] | `Arc<Mutex<Vec>>` 100.78 ns/op | — | — | `Arc<Mutex<Vec>>` 101.56 ns/op | — |
-| `AtomicArray` | `init_with` · initialize 256 usize values and drop | 207.81 ns/op | [slower] | `Arc<Mutex<Vec>>` 196.48 ns/op | — | — | `Arc<Mutex<Vec>>` 196.09 ns/op | — |
-| `AtomicArray` | `init_with` · initialize 64 values of 4 KiB each and drop | 7654.69 ns/op | [slower] | `Arc<Mutex<Vec>>` 6167.19 ns/op | — | — | `Arc<Mutex<Vec>>` 6128.12 ns/op | — |
-| `AtomicArray` | `push` · full array, return the rejected value | 8.64 ns/op | [faster] | `Mutex<Vec>` 14.37 ns/op | — | — | `Mutex<Vec>` 16.04 ns/op | — |
-| `AtomicArray` | `reset_with` · replace 256 elements with new storage | 239.84 ns/op | [faster] | `Mutex<Vec>` 305.86 ns/op | — | — | `Mutex<Vec>` 309.38 ns/op | — |
-| `AtomicArray` | `len` · 256 elements | 0.91 ns/op | [faster] | `Mutex<Vec>` 15.12 ns/op | — | — | `Mutex<Vec>` 17.38 ns/op | — |
-| `AtomicArray` | `capacity` · 256 slots | 0.80 ns/op | [faster] | `Mutex<Vec>` 15.43 ns/op | — | — | `Mutex<Vec>` 17.27 ns/op | — |
-| `AtomicArray` | `get` · guarded indexed copy | 14.53 ns/op | [slower] | `Mutex<Vec>` 12.51 ns/op | — | — | `Mutex<Vec>` 15.02 ns/op | — |
-| `AtomicArray` | `get_mut` · guarded indexed write | 16.68 ns/op | [slower] | `Mutex<Vec>` 15.26 ns/op | — | — | `Mutex<Vec>` 16.84 ns/op | — |
-| `AtomicArray` | `get` · out-of-bounds index in a populated array | 3.92 ns/op | [faster] | `Mutex<Vec>` 15.51 ns/op | — | — | `Mutex<Vec>` 16.33 ns/op | — |
-| `AtomicArray` | `get` / `get_mut` · matrix, 1 workers, shared slot, one write per eight ops, 8 B | 21.95 ns/op | [slower] | `Mutex<Vec>` 15.87 ns/op<br>`Vec<Mutex>` 19.36 ns/op | — | — | `Mutex<Vec>` 16.81 ns/op<br>`Vec<Mutex>` 16.96 ns/op | — |
-| `AtomicArray` | `get` / `get_mut` · matrix, 1 workers, shared slot, one write per eight ops, 8 B (p99) | 0.07 µs/op | [slower] | `Mutex<Vec>` 0.07 µs/op<br>`Vec<Mutex>` 0.06 µs/op | — | — | `Mutex<Vec>` 0.08 µs/op<br>`Vec<Mutex>` 0.06 µs/op | — |
-| `AtomicArray` | `get` / `get_mut` · matrix, 1 workers, disjoint slots, one write per eight ops, 8 B | 20.46 ns/op | [slower] | `Mutex<Vec>` 18.10 ns/op<br>`Vec<Mutex>` 18.09 ns/op | — | — | `Mutex<Vec>` 15.91 ns/op<br>`Vec<Mutex>` 14.14 ns/op | — |
-| `AtomicArray` | `get` / `get_mut` · matrix, 1 workers, disjoint slots, one write per eight ops, 8 B (p99) | 0.06 µs/op | [slower] | `Mutex<Vec>` 0.06 µs/op<br>`Vec<Mutex>` 0.06 µs/op | — | — | `Mutex<Vec>` 0.06 µs/op<br>`Vec<Mutex>` 0.05 µs/op | — |
-| `AtomicArray` | `push` · matrix, 1 producers, 8 B, 100000 appends each | 7.02 ns/op | [faster] | `Mutex<Vec>` 13.62 ns/op | — | — | `Mutex<Vec>` 12.62 ns/op | — |
-| `AtomicArray` | `get` / `get_mut` · matrix, 1 workers, disjoint slots, one write per eight ops, 4096 B | 20.18 ns/op | [slower] | `Mutex<Vec>` 18.27 ns/op<br>`Vec<Mutex>` 14.80 ns/op | — | — | `Mutex<Vec>` 13.45 ns/op<br>`Vec<Mutex>` 15.39 ns/op | — |
-| `AtomicArray` | `get` / `get_mut` · matrix, 1 workers, disjoint slots, one write per eight ops, 4096 B (p99) | 0.07 µs/op | [slower] | `Mutex<Vec>` 0.05 µs/op<br>`Vec<Mutex>` 0.06 µs/op | — | — | `Mutex<Vec>` 0.06 µs/op<br>`Vec<Mutex>` 0.06 µs/op | — |
-| `AtomicArray` | `push` · matrix, 1 producers, 64 B, 512 appends each | 29.49 ns/op | [faster] | `Mutex<Vec>` 41.80 ns/op | — | — | `Mutex<Vec>` 37.89 ns/op | — |
-| `AtomicArray` | `push` · matrix, 1 producers, 4096 B, 128 appends each | 403.91 ns/op | [slower] | `Mutex<Vec>` 380.47 ns/op | — | — | `Mutex<Vec>` 379.69 ns/op | — |
-| `AtomicArray` | `get` / `get_mut` · matrix, 2 workers, shared slot, one write per eight ops, 8 B | 18.41 ns/op | [faster] | `Mutex<Vec>` 88.46 ns/op<br>`Vec<Mutex>` 77.92 ns/op | — | — | `Mutex<Vec>` 21.17 ns/op<br>`Vec<Mutex>` 25.42 ns/op | — |
-| `AtomicArray` | `get` / `get_mut` · matrix, 2 workers, shared slot, one write per eight ops, 8 B (p99) | 0.16 µs/op | [faster] | `Mutex<Vec>` 2.89 µs/op<br>`Vec<Mutex>` 1.25 µs/op | — | — | `Mutex<Vec>` 1.99 µs/op<br>`Vec<Mutex>` 1.27 µs/op | — |
-| `AtomicArray` | `get` / `get_mut` · matrix, 2 workers, disjoint slots, one write per eight ops, 8 B | 9.45 ns/op | [slower] | `Mutex<Vec>` 66.30 ns/op<br>`Vec<Mutex>` 7.32 ns/op | — | — | `Mutex<Vec>` 26.27 ns/op<br>`Vec<Mutex>` 10.51 ns/op | — |
-| `AtomicArray` | `get` / `get_mut` · matrix, 2 workers, disjoint slots, one write per eight ops, 8 B (p99) | 0.08 µs/op | [slower] | `Mutex<Vec>` 1.45 µs/op<br>`Vec<Mutex>` 0.07 µs/op | — | — | `Mutex<Vec>` 1.36 µs/op<br>`Vec<Mutex>` 0.07 µs/op | — |
-| `AtomicArray` | `push` · matrix, 2 producers, 8 B, 50000 appends each | 9.34 ns/op | [faster] | `Mutex<Vec>` 18.77 ns/op | — | — | `Mutex<Vec>` 16.10 ns/op | — |
-| `AtomicArray` | `get` / `get_mut` · matrix, 4 workers, shared slot, one write per eight ops, 8 B | 20.74 ns/op | [faster] | `Mutex<Vec>` 91.78 ns/op<br>`Vec<Mutex>` 97.16 ns/op | — | — | `Mutex<Vec>` 75.34 ns/op<br>`Vec<Mutex>` 71.75 ns/op | — |
-| `AtomicArray` | `get` / `get_mut` · matrix, 4 workers, shared slot, one write per eight ops, 8 B (p99) | 0.51 µs/op | [faster] | `Mutex<Vec>` 8.65 µs/op<br>`Vec<Mutex>` 6.90 µs/op | — | — | `Mutex<Vec>` 6.75 µs/op<br>`Vec<Mutex>` 7.03 µs/op | — |
-| `AtomicArray` | `get` / `get_mut` · matrix, 4 workers, disjoint slots, one write per eight ops, 8 B | 6.00 ns/op | [faster] | `Mutex<Vec>` 109.05 ns/op<br>`Vec<Mutex>` 6.09 ns/op | — | — | `Mutex<Vec>` 73.89 ns/op<br>`Vec<Mutex>` 9.43 ns/op | — |
-| `AtomicArray` | `get` / `get_mut` · matrix, 4 workers, disjoint slots, one write per eight ops, 8 B (p99) | 0.10 µs/op | [slower] | `Mutex<Vec>` 7.49 µs/op<br>`Vec<Mutex>` 0.11 µs/op | — | — | `Mutex<Vec>` 5.08 µs/op<br>`Vec<Mutex>` 0.09 µs/op | — |
-| `AtomicArray` | `push` · matrix, 4 producers, 8 B, 25000 appends each | 11.45 ns/op | [faster] | `Mutex<Vec>` 90.71 ns/op | — | — | `Mutex<Vec>` 89.44 ns/op | — |
-| `AtomicArray` | `get` / `get_mut` · matrix, 4 workers, disjoint slots, one write per eight ops, 4096 B | 5.37 ns/op | [faster] | `Mutex<Vec>` 90.83 ns/op<br>`Vec<Mutex>` 7.05 ns/op | — | — | `Mutex<Vec>` 63.52 ns/op<br>`Vec<Mutex>` 6.92 ns/op | — |
-| `AtomicArray` | `get` / `get_mut` · matrix, 4 workers, disjoint slots, one write per eight ops, 4096 B (p99) | 0.12 µs/op | [slower] | `Mutex<Vec>` 7.14 µs/op<br>`Vec<Mutex>` 0.08 µs/op | — | — | `Mutex<Vec>` 8.17 µs/op<br>`Vec<Mutex>` 0.07 µs/op | — |
-| `AtomicArray` | `push` · matrix, 4 producers, 64 B, 512 appends each | 26.22 ns/op | [faster] | `Mutex<Vec>` 122.90 ns/op | — | — | `Mutex<Vec>` 74.51 ns/op | — |
-| `AtomicArray` | `push` · matrix, 4 producers, 4096 B, 128 appends each | 1141.21 ns/op | [faster] | `Mutex<Vec>` 1839.06 ns/op | — | — | `Mutex<Vec>` 1934.38 ns/op | — |
-| `AtomicArray` | `get` / `get_mut` · matrix, 8 workers, shared slot, one write per eight ops, 8 B | 25.23 ns/op | [faster] | `Mutex<Vec>` 107.61 ns/op<br>`Vec<Mutex>` 102.73 ns/op | — | — | `Mutex<Vec>` 367.32 ns/op<br>`Vec<Mutex>` 326.93 ns/op | — |
-| `AtomicArray` | `get` / `get_mut` · matrix, 8 workers, shared slot, one write per eight ops, 8 B (p99) | 1.96 µs/op | [faster] | `Mutex<Vec>` 20.89 µs/op<br>`Vec<Mutex>` 14.59 µs/op | — | — | `Mutex<Vec>` 39.53 µs/op<br>`Vec<Mutex>` 38.28 µs/op | — |
-| `AtomicArray` | `get` / `get_mut` · matrix, 8 workers, disjoint slots, one write per eight ops, 8 B | 5.18 ns/op | [slower] | `Mutex<Vec>` 117.45 ns/op<br>`Vec<Mutex>` 5.13 ns/op | — | — | `Mutex<Vec>` 365.78 ns/op<br>`Vec<Mutex>` 5.88 ns/op | — |
-| `AtomicArray` | `get` / `get_mut` · matrix, 8 workers, disjoint slots, one write per eight ops, 8 B (p99) | 0.16 µs/op | [slower] | `Mutex<Vec>` 19.84 µs/op<br>`Vec<Mutex>` 0.09 µs/op | — | — | `Mutex<Vec>` 36.37 µs/op<br>`Vec<Mutex>` 0.10 µs/op | — |
-| `AtomicArray` | `push` · matrix, 8 producers, 8 B, 12500 appends each | 12.31 ns/op | [faster] | `Mutex<Vec>` 104.70 ns/op | — | — | `Mutex<Vec>` 341.75 ns/op | — |
-| `AtomicArray` | `get` / `get_mut` · matrix, 16 workers, shared slot, one write per eight ops, 8 B | 29.93 ns/op | [faster] | `Mutex<Vec>` 98.68 ns/op<br>`Vec<Mutex>` 96.41 ns/op | — | — | `Mutex<Vec>` 172.26 ns/op<br>`Vec<Mutex>` 176.58 ns/op | — |
-| `AtomicArray` | `get` / `get_mut` · matrix, 16 workers, shared slot, one write per eight ops, 8 B (p99) | 2.96 µs/op | [faster] | `Mutex<Vec>` 34.34 µs/op<br>`Vec<Mutex>` 26.70 µs/op | — | — | `Mutex<Vec>` 36.94 µs/op<br>`Vec<Mutex>` 35.03 µs/op | — |
-| `AtomicArray` | `get` / `get_mut` · matrix, 16 workers, disjoint slots, one write per eight ops, 8 B | 4.90 ns/op | [slower] | `Mutex<Vec>` 111.44 ns/op<br>`Vec<Mutex>` 4.68 ns/op | — | — | `Mutex<Vec>` 360.46 ns/op<br>`Vec<Mutex>` 3.96 ns/op | — |
-| `AtomicArray` | `get` / `get_mut` · matrix, 16 workers, disjoint slots, one write per eight ops, 8 B (p99) | 0.16 µs/op | [slower] | `Mutex<Vec>` 39.59 µs/op<br>`Vec<Mutex>` 0.13 µs/op | — | — | `Mutex<Vec>` 37.84 µs/op<br>`Vec<Mutex>` 0.12 µs/op | — |
-| `AtomicArray` | `push` · matrix, 16 producers, 8 B, 6250 appends each | 14.10 ns/op | [faster] | `Mutex<Vec>` 104.45 ns/op | — | — | `Mutex<Vec>` 360.08 ns/op | — |
-| `AtomicArray` | `get` / `get_mut` · matrix, 16 workers, disjoint slots, one write per eight ops, 4096 B | 5.45 ns/op | [slower] | `Mutex<Vec>` 118.19 ns/op<br>`Vec<Mutex>` 5.36 ns/op | — | — | `Mutex<Vec>` 303.52 ns/op<br>`Vec<Mutex>` 4.96 ns/op | — |
-| `AtomicArray` | `get` / `get_mut` · matrix, 16 workers, disjoint slots, one write per eight ops, 4096 B (p99) | 0.19 µs/op | [slower] | `Mutex<Vec>` 37.38 µs/op<br>`Vec<Mutex>` 0.15 µs/op | — | — | `Mutex<Vec>` 43.45 µs/op<br>`Vec<Mutex>` 0.16 µs/op | — |
-| `AtomicArray` | `push` · matrix, 16 producers, 64 B, 512 appends each | 41.00 ns/op | [faster] | `Mutex<Vec>` 146.53 ns/op | — | — | `Mutex<Vec>` 447.97 ns/op | — |
-| `AtomicArray` | `push` · matrix, 16 producers, 4096 B, 128 appends each | 1340.48 ns/op | [faster] | `Mutex<Vec>` 1931.25 ns/op | — | — | `Mutex<Vec>` 2738.43 ns/op | — |
-| `AtomicArray` | `get` / `get_mut` · matrix, 32 workers, shared slot, one write per eight ops, 8 B | 38.72 ns/op | [faster] | `Mutex<Vec>` 99.82 ns/op<br>`Vec<Mutex>` 107.76 ns/op | — | — | `Mutex<Vec>` 346.31 ns/op<br>`Vec<Mutex>` 244.41 ns/op | — |
-| `AtomicArray` | `get` / `get_mut` · matrix, 32 workers, shared slot, one write per eight ops, 8 B (p99) | 7.25 µs/op | [faster] | `Mutex<Vec>` 38.10 µs/op<br>`Vec<Mutex>` 32.26 µs/op | — | — | `Mutex<Vec>` 69.53 µs/op<br>`Vec<Mutex>` 53.22 µs/op | — |
-| `AtomicArray` | `get` / `get_mut` · matrix, 32 workers, disjoint slots, one write per eight ops, 8 B | 8.01 ns/op | [slower] | `Mutex<Vec>` 100.60 ns/op<br>`Vec<Mutex>` 7.39 ns/op | — | — | `Mutex<Vec>` 171.36 ns/op<br>`Vec<Mutex>` 6.88 ns/op | — |
-| `AtomicArray` | `get` / `get_mut` · matrix, 32 workers, disjoint slots, one write per eight ops, 8 B (p99) | 0.14 µs/op | [slower] | `Mutex<Vec>` 36.22 µs/op<br>`Vec<Mutex>` 0.13 µs/op | — | — | `Mutex<Vec>` 50.99 µs/op<br>`Vec<Mutex>` 0.11 µs/op | — |
-| `AtomicArray` | `push` · matrix, 32 producers, 8 B, 3125 appends each | 15.07 ns/op | [faster] | `Mutex<Vec>` 102.97 ns/op | — | — | `Mutex<Vec>` 83.38 ns/op | — |
-| `AtomicArray` | `reset_with` · matrix, sparse 4096 slots, handoff after live guard | 2800.00 ns/op | [faster] | `Mutex<Vec>` 14600.00 ns/op | — | — | `Mutex<Vec>` 20100.00 ns/op | — |
-| `AtomicArray` | `reset_with` · matrix, sparse 65536 slots, handoff after live guard | 1700.00 ns/op | [faster] | `Mutex<Vec>` 12600.00 ns/op | — | — | `Mutex<Vec>` 18900.00 ns/op | — |
-| `AtomicArray` | `as_vec` · clone 256 usize values into a Vec | 75.39 ns/op | [slower] | `Mutex<Vec>` 69.53 ns/op | — | — | `Mutex<Vec>` 67.19 ns/op | — |
-| `AtomicArray` | `for_each` · read all 256 elements | 1686.33 ns/op | [slower] | `Mutex<Vec>` 98.05 ns/op | — | — | `Mutex<Vec>` 96.88 ns/op | — |
-| `AtomicArray` | `for_each_mut` · increment all 256 elements | 1794.53 ns/op | [slower] | `Mutex<Vec>` 51.95 ns/op | — | — | `Mutex<Vec>` 49.22 ns/op | — |
-| `AtomicArray` | `chunk_indices` · split 256 indices into up to 6 chunks | 54.30 ns/op | [faster] | `Mutex<Vec>` 63.28 ns/op | — | — | `Mutex<Vec>` 62.11 ns/op | — |
-| `AtomicArray` | `FromIterator::from_iter` · collect 256 values and drop | 99.61 ns/op | [faster] | `Arc<Mutex<Vec>>` 119.92 ns/op | — | — | `Arc<Mutex<Vec>>` 119.92 ns/op | — |
-| `AtomicArray` | `FromIterator::from_iter` · collect 256 filtered values with unknown length and drop | 696.48 ns/op | [faster] | `Arc<Mutex<Vec>>` 934.77 ns/op | — | — | `Arc<Mutex<Vec>>` 951.17 ns/op | — |
-| `AtomicArray` | `FromIterator::from_iter` · collect four 2 KiB values with 32 slots and drop | 287.50 ns/op | [faster] | `Arc<Mutex<Vec>>` 335.16 ns/op | — | — | `Arc<Mutex<Vec>>` 337.11 ns/op | — |
-| `AtomicArray` | `Drop::drop` · last handle with 256 elements | 78.91 ns/op | [slower] | `Arc<Mutex<Vec>>` 56.25 ns/op | — | — | `Arc<Mutex<Vec>>` 49.22 ns/op | — |
-| `AtomicArray` | `Drop::drop` · last handle with 8 boxed values in 4,096 slots | 450.00 ns/op | [slower] | `Arc<Mutex<Vec>>` 428.12 ns/op | — | — | `Arc<Mutex<Vec>>` 448.44 ns/op | — |
-| `AtomicArray` | `get_mut` · 4 writers, disjoint initialized slots | 7.62 ns/op | [slower] | `RwLock<Vec>` 117.45 ns/op<br>`Vec<Mutex>` 6.79 ns/op | — | — | `RwLock<Vec>` 60.29 ns/op<br>`Vec<Mutex>` 6.40 ns/op | — |
-| `AtomicBuffer` | `new` · construct and drop a cloneable handle to 32 empty slots | 90.23 ns/op | [faster] | — | `Arc<ArrayQueue>` 138.28 ns/op | — | — | — |
-| `AtomicBuffer` | `with_capacity` · construct and retain a cloneable handle to 256 empty slots | 138.67 ns/op | [faster] | — | `Arc<ArrayQueue>` 482.03 ns/op | — | — | — |
-| `AtomicBuffer` | `Drop::drop` · destroy a queue with 256 empty slots | 27.34 ns/op | [faster] | — | `Arc<ArrayQueue>` 59.38 ns/op | — | — | — |
-| `AtomicBuffer` | `push_box` · transfer preallocated Box | 9.77 ns/op | [slower] | — | `ArrayQueue` 8.98 ns/op | — | — | — |
-| `AtomicBuffer` | `pop_box` · pop and drop one Box | 171.48 ns/op | [slower] | — | `ArrayQueue` 155.86 ns/op | — | — | — |
-| `AtomicBuffer` | `pop_box` · poll empty one-slot buffer | 0.79 ns/op | [faster] | — | `ArrayQueue` 8.82 ns/op | — | — | — |
-| `AtomicBuffer` | `pop_box` · pop and drop one Box from a one-slot buffer | 32.03 ns/op | [slower] | — | `ArrayQueue` 24.22 ns/op | — | — | — |
-| `AtomicBuffer` | `len_approx` · stable queue with 256 entries | 0.97 ns/op | [faster] | — | `ArrayQueue` 1.55 ns/op | — | — | — |
-| `AtomicBuffer` | `is_empty_fast` · stable queue with 256 entries | 0.76 ns/op | [slower] | — | `ArrayQueue` 0.65 ns/op | — | — | — |
-| `AtomicBuffer` | `drain_all` · consume iterator and free all 256 boxes | 5992.97 ns/op | [slower] | — | `ArrayQueue` 5479.30 ns/op | — | — | — |
-| `AtomicBuffer` | `drain_to_vec` · collect 256 pointers, then free all boxes | 6723.83 ns/op | [faster] | — | `ArrayQueue` 6770.70 ns/op | — | — | — |
-| `AtomicBuffer` | `Drop::drop` · last handle with 256 boxed values | 3410.55 ns/op | [faster] | — | `Arc<ArrayQueue>` 4071.88 ns/op | — | — | — |
-| `AtomicBuffer` | `Drop::drop` · last handle with 8 boxed values in 4,096 slots | 6843.75 ns/op | [slower] | — | `Arc<ArrayQueue>` 537.50 ns/op | — | — | — |
-| `AtomicBuffer` | `push_box + pop_box` · 1+1 split transfer, capacity 1 | 178.55 ns/item | [faster] | — | `ArrayQueue` 238.22 ns/item | — | — | — |
-| `AtomicBuffer` | `burst delivery latency` · 1+1 split transfer, capacity 1 (p99) | 23.90 µs/burst | [faster] | — | `ArrayQueue` 29.40 µs/burst | — | — | — |
-| `AtomicBuffer` | `full queue` · 1+1 split transfer, capacity 1 | 1.30 retries/item | — | — | `ArrayQueue` 1.03 retries/item | — | — | — |
-| `AtomicBuffer` | `empty queue` · 1+1 split transfer, capacity 1 | 1.21 retries/item | — | — | `ArrayQueue` 1.02 retries/item | — | — | — |
-| `AtomicBuffer` | `push_box + pop_box` · 1+1 split transfer, capacity 2 | 108.76 ns/item | [faster] | — | `ArrayQueue` 168.84 ns/item | — | — | — |
-| `AtomicBuffer` | `burst delivery latency` · 1+1 split transfer, capacity 2 (p99) | 20.10 µs/burst | [faster] | — | `ArrayQueue` 26.60 µs/burst | — | — | — |
-| `AtomicBuffer` | `full queue` · 1+1 split transfer, capacity 2 | 0.70 retries/item | — | — | `ArrayQueue` 0.27 retries/item | — | — | — |
-| `AtomicBuffer` | `empty queue` · 1+1 split transfer, capacity 2 | 0.63 retries/item | — | — | `ArrayQueue` 0.31 retries/item | — | — | — |
-| `AtomicBuffer` | `push_box + pop_box` · 1+1 split transfer, capacity 32 | 40.35 ns/item | [faster] | — | `ArrayQueue` 48.00 ns/item | — | — | — |
-| `AtomicBuffer` | `burst delivery latency` · 1+1 split transfer, capacity 32 (p99) | 6.10 µs/burst | [faster] | — | `ArrayQueue` 8.40 µs/burst | — | — | — |
-| `AtomicBuffer` | `full queue` · 1+1 split transfer, capacity 32 | 0.02 retries/item | — | — | `ArrayQueue` 0.01 retries/item | — | — | — |
+| `Atomic` | `with` · sum two words under one read lock | 13.07 ns/op | [slower] | `Mutex` 11.15 ns/op | — | — | — | — |
+| `Atomic` | `load_copy` · usize | 6.32 ns/op | [slower] | `Mutex` 11.27 ns/op<br>`AtomicUsize` 0.38 ns/op | — | — | — | — |
+| `Atomic` | `with_mut` · usize | 11.48 ns/op | [faster] | `Mutex` 13.17 ns/op | — | — | — | — |
+| `Atomic` | `replace_with` · usize | 13.16 ns/op | — | `Mutex` 13.16 ns/op | — | — | — | — |
+| `Atomic` | `load` · usize | 6.43 ns/op | [slower] | `AtomicUsize` 0.39 ns/op | — | — | — | — |
+| `Atomic` | `store` · usize | 6.46 ns/op | [slower] | `AtomicUsize` 6.44 ns/op | — | — | — | — |
+| `Atomic` | `swap_copy` · usize | 6.33 ns/op | [slower] | `AtomicUsize` 6.32 ns/op | — | — | — | — |
+| `Atomic` | `compare_exchange` · usize, replace the expected value | 6.46 ns/op | [faster] | `AtomicUsize` 6.57 ns/op | — | — | — | — |
+| `Atomic` | `compare_exchange` · usize, mismatch | 6.43 ns/op | [faster] | `AtomicUsize` 6.57 ns/op | — | — | — | — |
+| `Atomic` | `fetch_update` · usize | 11.47 ns/op | [slower] | `AtomicUsize` 8.62 ns/op | — | — | — | — |
+| `Atomic` | `fetch_add` · usize | 6.29 ns/op | — | `AtomicUsize` 6.29 ns/op | — | — | — | — |
+| `Atomic` | `fetch_sub` · usize, decrement from 100,000 | 6.32 ns/op | — | `AtomicUsize` 6.32 ns/op | — | — | — | — |
+| `Atomic` | `fetch_and_bits` · usize | 6.46 ns/op | [faster] | `AtomicUsize` 8.83 ns/op | — | — | — | — |
+| `Atomic` | `fetch_or_bits` · usize | 6.46 ns/op | [faster] | `AtomicUsize` 8.76 ns/op | — | — | — | — |
+| `Atomic` | `fetch_xor_bits` · usize | 6.46 ns/op | [faster] | `AtomicUsize` 8.66 ns/op | — | — | — | — |
+| `Atomic` | `fetch_max` · usize | 6.47 ns/op | [faster] | `AtomicUsize` 9.12 ns/op | — | — | — | — |
+| `Atomic` | `fetch_min` · usize, decreasing operands | 6.48 ns/op | [faster] | `AtomicUsize` 9.13 ns/op | — | — | — | — |
+| `Atomic` | `fetch_and` · bool | 6.46 ns/op | [faster] | `AtomicBool` 8.63 ns/op | — | — | — | — |
+| `Atomic` | `fetch_or` · bool | 6.62 ns/op | [faster] | `AtomicBool` 8.86 ns/op | — | — | — | — |
+| `Atomic` | `fetch_xor` · bool | 6.50 ns/op | [faster] | `AtomicBool` 8.64 ns/op | — | — | — | — |
+| `Atomic` | `fetch_nand` · bool | 5.74 ns/op | [faster] | `AtomicBool` 7.08 ns/op | — | — | — | — |
+| `Atomic` | `fetch_nand` · i32 | 6.46 ns/op | [faster] | `AtomicI32` 8.90 ns/op | — | — | — | — |
+| `Atomic` | `fetch_nand` · usize | 6.31 ns/op | [faster] | `AtomicUsize` 8.70 ns/op | — | — | — | — |
+| `Atomic` | `fetch_nand` · u128 | 6.80 ns/op | [faster] | `Mutex` 13.31 ns/op | — | — | — | — |
+| `Atomic` | `push_str` · String, initially 16 bytes | 7.45 ns/op | [faster] | `Mutex` 14.20 ns/op | — | — | — | — |
+| `Atomic` | `push` · Vec&lt;usize>, initially 8 elements | 8.25 ns/op | [faster] | `Mutex` 14.30 ns/op | — | — | — | — |
+| `Atomic` | `pop` · Vec&lt;usize>, initially 8 elements | 7.81 ns/op | [faster] | `Mutex` 11.33 ns/op | — | — | — | — |
+| `Atomic` | `clear` · Vec&lt;usize>, initially 8 elements | 7.03 ns/op | [faster] | `Mutex` 10.94 ns/op | — | — | — | — |
+| `Atomic` | `extend` · Vec&lt;usize>, initially 8 elements | 31.80 ns/op | [faster] | `Mutex` 31.85 ns/op | — | — | — | — |
+| `Atomic` | `len` · Vec&lt;usize>, initially 8 elements | 6.97 ns/op | [faster] | `Mutex` 12.40 ns/op | — | — | — | — |
+| `Atomic` | `take` · Option&lt;usize>, initially Some(1) | 7.42 ns/op | [faster] | `Mutex` 12.11 ns/op | — | — | — | — |
+| `Atomic` | `replace` · Option&lt;usize>, initially Some(1) | 7.41 ns/op | [faster] | `Mutex` 10.86 ns/op | — | — | — | — |
+| `Atomic` | `with` / `with_mut` · matrix, 1 workers, shared, 8 B | 12.92 ns/op | [slower] | `Mutex` 11.28 ns/op | — | — | `Mutex` 9.89 ns/op | — |
+| `Atomic` | `with` / `with_mut` · matrix, 1 workers, shared, 8 B (p99) | 0.03 µs/op | — | `Mutex` 0.03 µs/op | — | — | `Mutex` 0.03 µs/op | — |
+| `Atomic` | `load_copy` / `swap_copy` · matrix, 1 workers, shared, 8 B | 7.18 ns/op | [faster] | `Mutex` 13.38 ns/op | — | — | `Mutex` 11.94 ns/op | — |
+| `Atomic` | `load_copy` / `swap_copy` · matrix, 1 workers, shared, 8 B (p99) | 0.03 µs/op | [faster] | `Mutex` 0.04 µs/op | — | — | `Mutex` 0.04 µs/op | — |
+| `Atomic` | `nested read` · matrix, 1 workers, shared, 8 B | 16.98 ns/op | [slower] | — | — | — | `ReentrantMutex` 13.47 ns/op | — |
+| `Atomic` | `nested read` · matrix, 1 workers, shared, 8 B (p99) | 0.03 µs/op | — | — | — | — | `ReentrantMutex` 0.03 µs/op | — |
+| `Atomic` | `nested read` · matrix, 1 workers, shared, 4096 B | 16.57 ns/op | [slower] | — | — | — | `ReentrantMutex` 15.04 ns/op | — |
+| `Atomic` | `nested read` · matrix, 1 workers, shared, 4096 B (p99) | 0.03 µs/op | — | — | — | — | `ReentrantMutex` 0.03 µs/op | — |
+| `Atomic` | `with` / `with_mut` · matrix, 1 workers, shared, 4096 B | 19.96 ns/op | [slower] | `Mutex` 16.63 ns/op | — | — | `Mutex` 14.22 ns/op | — |
+| `Atomic` | `with` / `with_mut` · matrix, 1 workers, shared, 4096 B (p99) | 0.04 µs/op | [slower] | `Mutex` 0.03 µs/op | — | — | `Mutex` 0.03 µs/op | — |
+| `Atomic` | `load_copy` / `swap_copy` · matrix, 1 workers, disjoint, 64 B | 6.71 ns/op | [faster] | `Mutex` 14.19 ns/op | — | — | `Mutex` 11.12 ns/op | — |
+| `Atomic` | `load_copy` / `swap_copy` · matrix, 1 workers, disjoint, 64 B (p99) | 0.05 µs/op | [slower] | `Mutex` 0.04 µs/op | — | — | `Mutex` 0.04 µs/op | — |
+| `Atomic` | `load String` · matrix, 1 workers, shared, 16 B | 36.16 ns/op | [slower] | `Mutex` 43.50 ns/op | — | — | `Mutex` 35.59 ns/op | — |
+| `Atomic` | `load String` · matrix, 1 workers, shared, 16 B (p99) | 0.08 µs/op | [slower] | `Mutex` 0.07 µs/op | — | — | `Mutex` 0.07 µs/op | — |
+| `Atomic` | `pop` / `push Vec` · matrix, 1 workers, shared, 16 B | 12.71 ns/op | [faster] | `Mutex` 23.70 ns/op | — | — | `Mutex` 22.64 ns/op | — |
+| `Atomic` | `pop` / `push Vec` · matrix, 1 workers, shared, 16 B (p99) | 0.03 µs/op | [faster] | `Mutex` 0.04 µs/op | — | — | `Mutex` 0.04 µs/op | — |
+| `Atomic` | `load String` · matrix, 1 workers, shared, 4096 B | 80.15 ns/op | [faster] | `Mutex` 83.99 ns/op | — | — | `Mutex` 82.31 ns/op | — |
+| `Atomic` | `load String` · matrix, 1 workers, shared, 4096 B (p99) | 0.11 µs/op | — | `Mutex` 0.12 µs/op | — | — | `Mutex` 0.11 µs/op | — |
+| `Atomic` | `pop` / `push Vec` · matrix, 1 workers, shared, 4096 B | 12.13 ns/op | [faster] | `Mutex` 22.40 ns/op | — | — | `Mutex` 22.88 ns/op | — |
+| `Atomic` | `pop` / `push Vec` · matrix, 1 workers, shared, 4096 B (p99) | 0.03 µs/op | [faster] | `Mutex` 0.04 µs/op | — | — | `Mutex` 0.04 µs/op | — |
+| `Atomic` | `load String` · matrix, 1 workers, disjoint, 256 B | 42.83 ns/op | [slower] | `Mutex` 52.96 ns/op | — | — | `Mutex` 42.55 ns/op | — |
+| `Atomic` | `load String` · matrix, 1 workers, disjoint, 256 B (p99) | 0.14 µs/op | [slower] | `Mutex` 0.10 µs/op | — | — | `Mutex` 0.14 µs/op | — |
+| `Atomic` | `with` / `with_mut` · matrix, 2 workers, shared, 8 B | 23.02 ns/op | [slower] | `Mutex` 52.09 ns/op | — | — | `Mutex` 20.27 ns/op | — |
+| `Atomic` | `with` / `with_mut` · matrix, 2 workers, shared, 8 B (p99) | 0.50 µs/op | [faster] | `Mutex` 1.41 µs/op | — | — | `Mutex` 0.78 µs/op | — |
+| `Atomic` | `load_copy` / `swap_copy` · matrix, 2 workers, shared, 8 B | 7.11 ns/op | [faster] | `Mutex` 56.76 ns/op | — | — | `Mutex` 20.39 ns/op | — |
+| `Atomic` | `load_copy` / `swap_copy` · matrix, 2 workers, shared, 8 B (p99) | 0.07 µs/op | [faster] | `Mutex` 1.54 µs/op | — | — | `Mutex` 0.74 µs/op | — |
+| `Atomic` | `with` / `with_mut` · matrix, 4 workers, shared, 8 B | 27.36 ns/op | [faster] | `Mutex` 76.31 ns/op | — | — | `Mutex` 49.95 ns/op | — |
+| `Atomic` | `with` / `with_mut` · matrix, 4 workers, shared, 8 B (p99) | 1.36 µs/op | [faster] | `Mutex` 5.24 µs/op | — | — | `Mutex` 4.02 µs/op | — |
+| `Atomic` | `load_copy` / `swap_copy` · matrix, 4 workers, shared, 8 B | 8.28 ns/op | [faster] | `Mutex` 73.07 ns/op | — | — | `Mutex` 70.91 ns/op | — |
+| `Atomic` | `load_copy` / `swap_copy` · matrix, 4 workers, shared, 8 B (p99) | 0.19 µs/op | [faster] | `Mutex` 5.73 µs/op | — | — | `Mutex` 4.48 µs/op | — |
+| `Atomic` | `nested read` · matrix, 4 workers, shared, 8 B | 28.17 ns/op | [faster] | — | — | — | `ReentrantMutex` 70.19 ns/op | — |
+| `Atomic` | `nested read` · matrix, 4 workers, shared, 8 B (p99) | 0.77 µs/op | [faster] | — | — | — | `ReentrantMutex` 4.90 µs/op | — |
+| `Atomic` | `nested read` · matrix, 4 workers, shared, 4096 B | 24.63 ns/op | [faster] | — | — | — | `ReentrantMutex` 90.58 ns/op | — |
+| `Atomic` | `nested read` · matrix, 4 workers, shared, 4096 B (p99) | 0.93 µs/op | [faster] | — | — | — | `ReentrantMutex` 4.35 µs/op | — |
+| `Atomic` | `with` / `with_mut` · matrix, 4 workers, shared, 4096 B | 21.82 ns/op | [faster] | `Mutex` 80.22 ns/op | — | — | `Mutex` 69.64 ns/op | — |
+| `Atomic` | `with` / `with_mut` · matrix, 4 workers, shared, 4096 B (p99) | 1.02 µs/op | [faster] | `Mutex` 7.73 µs/op | — | — | `Mutex` 5.98 µs/op | — |
+| `Atomic` | `load_copy` / `swap_copy` · matrix, 4 workers, disjoint, 64 B | 4.99 ns/op | [faster] | `Mutex` 9.50 ns/op | — | — | `Mutex` 9.89 ns/op | — |
+| `Atomic` | `load_copy` / `swap_copy` · matrix, 4 workers, disjoint, 64 B (p99) | 0.12 µs/op | [faster] | `Mutex` 0.17 µs/op | — | — | `Mutex` 0.18 µs/op | — |
+| `Atomic` | `load String` · matrix, 4 workers, shared, 16 B | 43.54 ns/op | [faster] | `Mutex` 164.47 ns/op | — | — | `Mutex` 162.66 ns/op | — |
+| `Atomic` | `load String` · matrix, 4 workers, shared, 16 B (p99) | 3.39 µs/op | [faster] | `Mutex` 6.74 µs/op | — | — | `Mutex` 10.21 µs/op | — |
+| `Atomic` | `pop` / `push Vec` · matrix, 4 workers, shared, 16 B | 18.66 ns/op | [faster] | `Mutex` 170.02 ns/op | — | — | `Mutex` 190.63 ns/op | — |
+| `Atomic` | `pop` / `push Vec` · matrix, 4 workers, shared, 16 B (p99) | 0.22 µs/op | [faster] | `Mutex` 22.26 µs/op | — | — | `Mutex` 10.91 µs/op | — |
+| `Atomic` | `load String` · matrix, 4 workers, shared, 4096 B | 83.15 ns/op | [faster] | `Mutex` 197.85 ns/op | — | — | `Mutex` 283.53 ns/op | — |
+| `Atomic` | `load String` · matrix, 4 workers, shared, 4096 B (p99) | 16.06 µs/op | [slower] | `Mutex` 7.82 µs/op | — | — | `Mutex` 17.05 µs/op | — |
+| `Atomic` | `pop` / `push Vec` · matrix, 4 workers, shared, 4096 B | 16.01 ns/op | [faster] | `Mutex` 167.31 ns/op | — | — | `Mutex` 151.00 ns/op | — |
+| `Atomic` | `pop` / `push Vec` · matrix, 4 workers, shared, 4096 B (p99) | 0.14 µs/op | [faster] | `Mutex` 14.06 µs/op | — | — | `Mutex` 10.14 µs/op | — |
+| `Atomic` | `load String` · matrix, 4 workers, disjoint, 256 B | 27.22 ns/op | [slower] | `Mutex` 32.25 ns/op | — | — | `Mutex` 25.23 ns/op | — |
+| `Atomic` | `load String` · matrix, 4 workers, disjoint, 256 B (p99) | 0.20 µs/op | — | `Mutex` 0.20 µs/op | — | — | `Mutex` 0.21 µs/op | — |
+| `Atomic` | `with` / `with_mut` · matrix, 8 workers, shared, 8 B | 36.54 ns/op | [faster] | `Mutex` 76.86 ns/op | — | — | `Mutex` 308.66 ns/op | — |
+| `Atomic` | `with` / `with_mut` · matrix, 8 workers, shared, 8 B (p99) | 3.39 µs/op | [faster] | `Mutex` 10.52 µs/op | — | — | `Mutex` 31.70 µs/op | — |
+| `Atomic` | `load_copy` / `swap_copy` · matrix, 8 workers, shared, 8 B | 10.10 ns/op | [faster] | `Mutex` 82.88 ns/op | — | — | `Mutex` 356.59 ns/op | — |
+| `Atomic` | `load_copy` / `swap_copy` · matrix, 8 workers, shared, 8 B (p99) | 0.87 µs/op | [faster] | `Mutex` 11.63 µs/op | — | — | `Mutex` 30.77 µs/op | — |
+| `Atomic` | `with` / `with_mut` · matrix, 16 workers, shared, 8 B | 46.04 ns/op | [faster] | `Mutex` 85.99 ns/op | — | — | `Mutex` 324.30 ns/op | — |
+| `Atomic` | `with` / `with_mut` · matrix, 16 workers, shared, 8 B (p99) | 17.63 µs/op | [faster] | `Mutex` 27.35 µs/op | — | — | `Mutex` 49.90 µs/op | — |
+| `Atomic` | `load_copy` / `swap_copy` · matrix, 16 workers, shared, 8 B | 17.88 ns/op | [faster] | `Mutex` 94.24 ns/op | — | — | `Mutex` 382.84 ns/op | — |
+| `Atomic` | `load_copy` / `swap_copy` · matrix, 16 workers, shared, 8 B (p99) | 1.96 µs/op | [faster] | `Mutex` 28.98 µs/op | — | — | `Mutex` 49.26 µs/op | — |
+| `Atomic` | `nested read` · matrix, 16 workers, shared, 8 B | 45.13 ns/op | [faster] | — | — | — | `ReentrantMutex` 459.97 ns/op | — |
+| `Atomic` | `nested read` · matrix, 16 workers, shared, 8 B (p99) | 28.57 µs/op | [faster] | — | — | — | `ReentrantMutex` 53.12 µs/op | — |
+| `Atomic` | `nested read` · matrix, 16 workers, shared, 4096 B | 38.11 ns/op | [faster] | — | — | — | `ReentrantMutex` 509.66 ns/op | — |
+| `Atomic` | `nested read` · matrix, 16 workers, shared, 4096 B (p99) | 19.59 µs/op | [faster] | — | — | — | `ReentrantMutex` 51.12 µs/op | — |
+| `Atomic` | `with` / `with_mut` · matrix, 16 workers, shared, 4096 B | 35.76 ns/op | [faster] | `Mutex` 103.51 ns/op | — | — | `Mutex` 413.26 ns/op | — |
+| `Atomic` | `with` / `with_mut` · matrix, 16 workers, shared, 4096 B (p99) | 43.27 µs/op | [slower] | `Mutex` 30.12 µs/op | — | — | `Mutex` 51.55 µs/op | — |
+| `Atomic` | `load_copy` / `swap_copy` · matrix, 16 workers, disjoint, 64 B | 3.44 ns/op | [faster] | `Mutex` 4.49 ns/op | — | — | `Mutex` 4.92 ns/op | — |
+| `Atomic` | `load_copy` / `swap_copy` · matrix, 16 workers, disjoint, 64 B (p99) | 0.13 µs/op | [faster] | `Mutex` 0.17 µs/op | — | — | `Mutex` 0.16 µs/op | — |
+| `Atomic` | `load String` · matrix, 16 workers, shared, 16 B | 112.83 ns/op | [faster] | `Mutex` 209.49 ns/op | — | — | `Mutex` 999.86 ns/op | — |
+| `Atomic` | `load String` · matrix, 16 workers, shared, 16 B (p99) | 76.91 µs/op | [slower] | `Mutex` 46.91 µs/op | — | — | `Mutex` 79.26 µs/op | — |
+| `Atomic` | `pop` / `push Vec` · matrix, 16 workers, shared, 16 B | 29.30 ns/op | [faster] | `Mutex` 170.64 ns/op | — | — | `Mutex` 1034.55 ns/op | — |
+| `Atomic` | `pop` / `push Vec` · matrix, 16 workers, shared, 16 B (p99) | 68.89 µs/op | [slower] | `Mutex` 56.04 µs/op | — | — | `Mutex` 94.83 µs/op | — |
+| `Atomic` | `load String` · matrix, 16 workers, shared, 4096 B | 155.79 ns/op | [faster] | `Mutex` 301.23 ns/op | — | — | `Mutex` 1197.03 ns/op | — |
+| `Atomic` | `load String` · matrix, 16 workers, shared, 4096 B (p99) | 83.29 µs/op | [slower] | `Mutex` 61.82 µs/op | — | — | `Mutex` 88.13 µs/op | — |
+| `Atomic` | `pop` / `push Vec` · matrix, 16 workers, shared, 4096 B | 30.83 ns/op | [faster] | `Mutex` 171.27 ns/op | — | — | `Mutex` 963.24 ns/op | — |
+| `Atomic` | `pop` / `push Vec` · matrix, 16 workers, shared, 4096 B (p99) | 17.43 µs/op | [faster] | `Mutex` 52.75 µs/op | — | — | `Mutex` 95.15 µs/op | — |
+| `Atomic` | `load String` · matrix, 16 workers, disjoint, 256 B | 15.84 ns/op | [slower] | `Mutex` 17.14 ns/op | — | — | `Mutex` 13.96 ns/op | — |
+| `Atomic` | `load String` · matrix, 16 workers, disjoint, 256 B (p99) | 0.34 µs/op | [slower] | `Mutex` 0.27 µs/op | — | — | `Mutex` 0.30 µs/op | — |
+| `Atomic` | `with` / `with_mut` · matrix, 32 workers, shared, 8 B | 48.87 ns/op | [faster] | `Mutex` 90.84 ns/op | — | — | `Mutex` 289.67 ns/op | — |
+| `Atomic` | `with` / `with_mut` · matrix, 32 workers, shared, 8 B (p99) | 22.48 µs/op | [faster] | `Mutex` 32.93 µs/op | — | — | `Mutex` 75.21 µs/op | — |
+| `Atomic` | `load_copy` / `swap_copy` · matrix, 32 workers, shared, 8 B | 19.87 ns/op | [faster] | `Mutex` 100.97 ns/op | — | — | `Mutex` 223.72 ns/op | — |
+| `Atomic` | `load_copy` / `swap_copy` · matrix, 32 workers, shared, 8 B (p99) | 1.91 µs/op | [faster] | `Mutex` 35.63 µs/op | — | — | `Mutex` 48.17 µs/op | — |
+| `Atomic` | `fetch_add` · 4 writers, one shared counter | 8.05 ns/op | [faster] | `AtomicUsize` 12.52 ns/op<br>`Mutex` 70.40 ns/op | — | — | — | — |
+| `AtomicArray` | `new` · construct and drop a cloneable handle to 32 empty slots | 35.55 ns/op | [faster] | `Arc<Mutex<Vec>>` 68.36 ns/op | — | — | `Arc<Mutex<Vec>>` 67.97 ns/op | — |
+| `AtomicArray` | `with_capacity` · construct and drop a cloneable handle to 256 empty slots | 37.50 ns/op | [faster] | `Arc<Mutex<Vec>>` 65.62 ns/op | — | — | `Arc<Mutex<Vec>>` 65.62 ns/op | — |
+| `AtomicArray` | `init_with` · initialize 256 usize values and drop | 165.23 ns/op | [faster] | `Arc<Mutex<Vec>>` 194.92 ns/op | — | — | `Arc<Mutex<Vec>>` 195.70 ns/op | — |
+| `AtomicArray` | `init_with` · initialize 64 values of 4 KiB each and drop | 5478.12 ns/op | [faster] | `Arc<Mutex<Vec>>` 5737.50 ns/op | — | — | `Arc<Mutex<Vec>>` 5800.00 ns/op | — |
+| `AtomicArray` | `push` · full array, return the rejected value | 7.17 ns/op | [faster] | `Mutex<Vec>` 10.81 ns/op | — | — | `Mutex<Vec>` 12.66 ns/op | — |
+| `AtomicArray` | `reset_with` · replace 256 elements with new storage | 143.36 ns/op | [faster] | `Mutex<Vec>` 157.81 ns/op | — | — | `Mutex<Vec>` 157.81 ns/op | — |
+| `AtomicArray` | `len` · 256 elements | 0.47 ns/op | [faster] | `Mutex<Vec>` 9.37 ns/op | — | — | `Mutex<Vec>` 11.21 ns/op | — |
+| `AtomicArray` | `capacity` · 256 slots | 0.47 ns/op | [faster] | `Mutex<Vec>` 9.36 ns/op | — | — | `Mutex<Vec>` 11.19 ns/op | — |
+| `AtomicArray` | `get` · guarded indexed copy | 10.48 ns/op | [slower] | `Mutex<Vec>` 9.59 ns/op | — | — | `Mutex<Vec>` 11.47 ns/op | — |
+| `AtomicArray` | `get_mut` · guarded indexed write | 10.33 ns/op | [slower] | `Mutex<Vec>` 9.59 ns/op | — | — | `Mutex<Vec>` 11.49 ns/op | — |
+| `AtomicArray` | `get` · out-of-bounds index in a populated array | 1.84 ns/op | [faster] | `Mutex<Vec>` 10.96 ns/op | — | — | `Mutex<Vec>` 11.34 ns/op | — |
+| `AtomicArray` | `get` / `get_mut` · matrix, 1 workers, shared slot, one write per eight ops, 8 B | 11.38 ns/op | [slower] | `Mutex<Vec>` 10.96 ns/op<br>`Vec<Mutex>` 11.14 ns/op | — | — | `Mutex<Vec>` 9.66 ns/op<br>`Vec<Mutex>` 9.86 ns/op | — |
+| `AtomicArray` | `get` / `get_mut` · matrix, 1 workers, shared slot, one write per eight ops, 8 B (p99) | 0.03 µs/op | — | `Mutex<Vec>` 0.03 µs/op<br>`Vec<Mutex>` 0.03 µs/op | — | — | `Mutex<Vec>` 0.03 µs/op<br>`Vec<Mutex>` 0.03 µs/op | — |
+| `AtomicArray` | `get` / `get_mut` · matrix, 1 workers, disjoint slots, one write per eight ops, 8 B | 11.59 ns/op | [slower] | `Mutex<Vec>` 11.06 ns/op<br>`Vec<Mutex>` 10.93 ns/op | — | — | `Mutex<Vec>` 9.70 ns/op<br>`Vec<Mutex>` 10.14 ns/op | — |
+| `AtomicArray` | `get` / `get_mut` · matrix, 1 workers, disjoint slots, one write per eight ops, 8 B (p99) | 0.03 µs/op | — | `Mutex<Vec>` 0.03 µs/op<br>`Vec<Mutex>` 0.03 µs/op | — | — | `Mutex<Vec>` 0.03 µs/op<br>`Vec<Mutex>` 0.03 µs/op | — |
+| `AtomicArray` | `push` · matrix, 1 producers, 8 B, 100000 appends each | 5.45 ns/op | [faster] | `Mutex<Vec>` 10.80 ns/op | — | — | `Mutex<Vec>` 9.52 ns/op | — |
+| `AtomicArray` | `get` / `get_mut` · matrix, 1 workers, disjoint slots, one write per eight ops, 4096 B | 11.90 ns/op | [slower] | `Mutex<Vec>` 10.96 ns/op<br>`Vec<Mutex>` 10.99 ns/op | — | — | `Mutex<Vec>` 9.68 ns/op<br>`Vec<Mutex>` 9.86 ns/op | — |
+| `AtomicArray` | `get` / `get_mut` · matrix, 1 workers, disjoint slots, one write per eight ops, 4096 B (p99) | 0.04 µs/op | [slower] | `Mutex<Vec>` 0.03 µs/op<br>`Vec<Mutex>` 0.03 µs/op | — | — | `Mutex<Vec>` 0.03 µs/op<br>`Vec<Mutex>` 0.03 µs/op | — |
+| `AtomicArray` | `push` · matrix, 1 producers, 64 B, 512 appends each | 9.18 ns/op | [faster] | `Mutex<Vec>` 13.87 ns/op | — | — | `Mutex<Vec>` 14.06 ns/op | — |
+| `AtomicArray` | `push` · matrix, 1 producers, 4096 B, 128 appends each | 246.09 ns/op | [slower] | `Mutex<Vec>` 243.75 ns/op | — | — | `Mutex<Vec>` 253.12 ns/op | — |
+| `AtomicArray` | `get` / `get_mut` · matrix, 2 workers, shared slot, one write per eight ops, 8 B | 13.83 ns/op | [faster] | `Mutex<Vec>` 66.96 ns/op<br>`Vec<Mutex>` 66.82 ns/op | — | — | `Mutex<Vec>` 20.51 ns/op<br>`Vec<Mutex>` 21.23 ns/op | — |
+| `AtomicArray` | `get` / `get_mut` · matrix, 2 workers, shared slot, one write per eight ops, 8 B (p99) | 0.08 µs/op | [faster] | `Mutex<Vec>` 2.54 µs/op<br>`Vec<Mutex>` 1.72 µs/op | — | — | `Mutex<Vec>` 1.20 µs/op<br>`Vec<Mutex>` 1.13 µs/op | — |
+| `AtomicArray` | `get` / `get_mut` · matrix, 2 workers, disjoint slots, one write per eight ops, 8 B | 6.25 ns/op | [slower] | `Mutex<Vec>` 57.48 ns/op<br>`Vec<Mutex>` 5.68 ns/op | — | — | `Mutex<Vec>` 19.57 ns/op<br>`Vec<Mutex>` 5.17 ns/op | — |
+| `AtomicArray` | `get` / `get_mut` · matrix, 2 workers, disjoint slots, one write per eight ops, 8 B (p99) | 0.06 µs/op | [slower] | `Mutex<Vec>` 2.39 µs/op<br>`Vec<Mutex>` 0.03 µs/op | — | — | `Mutex<Vec>` 0.95 µs/op<br>`Vec<Mutex>` 0.06 µs/op | — |
+| `AtomicArray` | `push` · matrix, 2 producers, 8 B, 50000 appends each | 9.58 ns/op | [faster] | `Mutex<Vec>` 66.08 ns/op | — | — | `Mutex<Vec>` 20.43 ns/op | — |
+| `AtomicArray` | `get` / `get_mut` · matrix, 4 workers, shared slot, one write per eight ops, 8 B | 13.62 ns/op | [faster] | `Mutex<Vec>` 81.33 ns/op<br>`Vec<Mutex>` 68.83 ns/op | — | — | `Mutex<Vec>` 66.48 ns/op<br>`Vec<Mutex>` 58.16 ns/op | — |
+| `AtomicArray` | `get` / `get_mut` · matrix, 4 workers, shared slot, one write per eight ops, 8 B (p99) | 0.13 µs/op | [faster] | `Mutex<Vec>` 20.36 µs/op<br>`Vec<Mutex>` 9.10 µs/op | — | — | `Mutex<Vec>` 4.80 µs/op<br>`Vec<Mutex>` 4.25 µs/op | — |
+| `AtomicArray` | `get` / `get_mut` · matrix, 4 workers, disjoint slots, one write per eight ops, 8 B | 6.88 ns/op | [slower] | `Mutex<Vec>` 73.30 ns/op<br>`Vec<Mutex>` 5.83 ns/op | — | — | `Mutex<Vec>` 59.89 ns/op<br>`Vec<Mutex>` 3.16 ns/op | — |
+| `AtomicArray` | `get` / `get_mut` · matrix, 4 workers, disjoint slots, one write per eight ops, 8 B (p99) | 0.07 µs/op | [slower] | `Mutex<Vec>` 14.66 µs/op<br>`Vec<Mutex>` 0.06 µs/op | — | — | `Mutex<Vec>` 2.85 µs/op<br>`Vec<Mutex>` 0.07 µs/op | — |
+| `AtomicArray` | `push` · matrix, 4 producers, 8 B, 25000 appends each | 8.75 ns/op | [faster] | `Mutex<Vec>` 72.00 ns/op | — | — | `Mutex<Vec>` 76.21 ns/op | — |
+| `AtomicArray` | `get` / `get_mut` · matrix, 4 workers, disjoint slots, one write per eight ops, 4096 B | 4.71 ns/op | [slower] | `Mutex<Vec>` 74.29 ns/op<br>`Vec<Mutex>` 5.16 ns/op | — | — | `Mutex<Vec>` 57.13 ns/op<br>`Vec<Mutex>` 3.30 ns/op | — |
+| `AtomicArray` | `get` / `get_mut` · matrix, 4 workers, disjoint slots, one write per eight ops, 4096 B (p99) | 0.09 µs/op | [slower] | `Mutex<Vec>` 10.46 µs/op<br>`Vec<Mutex>` 0.06 µs/op | — | — | `Mutex<Vec>` 6.94 µs/op<br>`Vec<Mutex>` 0.06 µs/op | — |
+| `AtomicArray` | `push` · matrix, 4 producers, 64 B, 512 appends each | 27.20 ns/op | [faster] | `Mutex<Vec>` 127.78 ns/op | — | — | `Mutex<Vec>` 126.76 ns/op | — |
+| `AtomicArray` | `push` · matrix, 4 producers, 4096 B, 128 appends each | 873.24 ns/op | [faster] | `Mutex<Vec>` 1362.50 ns/op | — | — | `Mutex<Vec>` 1275.00 ns/op | — |
+| `AtomicArray` | `get` / `get_mut` · matrix, 8 workers, shared slot, one write per eight ops, 8 B | 17.62 ns/op | [faster] | `Mutex<Vec>` 95.03 ns/op<br>`Vec<Mutex>` 85.81 ns/op | — | — | `Mutex<Vec>` 386.94 ns/op<br>`Vec<Mutex>` 371.61 ns/op | — |
+| `AtomicArray` | `get` / `get_mut` · matrix, 8 workers, shared slot, one write per eight ops, 8 B (p99) | 0.92 µs/op | [faster] | `Mutex<Vec>` 34.64 µs/op<br>`Vec<Mutex>` 19.79 µs/op | — | — | `Mutex<Vec>` 30.65 µs/op<br>`Vec<Mutex>` 34.25 µs/op | — |
+| `AtomicArray` | `get` / `get_mut` · matrix, 8 workers, disjoint slots, one write per eight ops, 8 B | 4.09 ns/op | [slower] | `Mutex<Vec>` 93.18 ns/op<br>`Vec<Mutex>` 4.59 ns/op | — | — | `Mutex<Vec>` 384.27 ns/op<br>`Vec<Mutex>` 3.63 ns/op | — |
+| `AtomicArray` | `get` / `get_mut` · matrix, 8 workers, disjoint slots, one write per eight ops, 8 B (p99) | 0.11 µs/op | [slower] | `Mutex<Vec>` 21.09 µs/op<br>`Vec<Mutex>` 0.10 µs/op | — | — | `Mutex<Vec>` 32.95 µs/op<br>`Vec<Mutex>` 0.09 µs/op | — |
+| `AtomicArray` | `push` · matrix, 8 producers, 8 B, 12500 appends each | 12.09 ns/op | [faster] | `Mutex<Vec>` 96.69 ns/op | — | — | `Mutex<Vec>` 419.34 ns/op | — |
+| `AtomicArray` | `get` / `get_mut` · matrix, 16 workers, shared slot, one write per eight ops, 8 B | 30.08 ns/op | [faster] | `Mutex<Vec>` 89.11 ns/op<br>`Vec<Mutex>` 82.65 ns/op | — | — | `Mutex<Vec>` 434.29 ns/op<br>`Vec<Mutex>` 376.19 ns/op | — |
+| `AtomicArray` | `get` / `get_mut` · matrix, 16 workers, shared slot, one write per eight ops, 8 B (p99) | 3.84 µs/op | [faster] | `Mutex<Vec>` 35.97 µs/op<br>`Vec<Mutex>` 32.75 µs/op | — | — | `Mutex<Vec>` 45.72 µs/op<br>`Vec<Mutex>` 56.27 µs/op | — |
+| `AtomicArray` | `get` / `get_mut` · matrix, 16 workers, disjoint slots, one write per eight ops, 8 B | 3.71 ns/op | [slower] | `Mutex<Vec>` 87.69 ns/op<br>`Vec<Mutex>` 3.59 ns/op | — | — | `Mutex<Vec>` 439.35 ns/op<br>`Vec<Mutex>` 3.84 ns/op | — |
+| `AtomicArray` | `get` / `get_mut` · matrix, 16 workers, disjoint slots, one write per eight ops, 8 B (p99) | 0.13 µs/op | [slower] | `Mutex<Vec>` 31.28 µs/op<br>`Vec<Mutex>` 0.09 µs/op | — | — | `Mutex<Vec>` 47.02 µs/op<br>`Vec<Mutex>` 0.10 µs/op | — |
+| `AtomicArray` | `push` · matrix, 16 producers, 8 B, 6250 appends each | 14.31 ns/op | [faster] | `Mutex<Vec>` 82.27 ns/op | — | — | `Mutex<Vec>` 504.61 ns/op | — |
+| `AtomicArray` | `get` / `get_mut` · matrix, 16 workers, disjoint slots, one write per eight ops, 4096 B | 3.29 ns/op | [slower] | `Mutex<Vec>` 89.74 ns/op<br>`Vec<Mutex>` 3.33 ns/op | — | — | `Mutex<Vec>` 475.68 ns/op<br>`Vec<Mutex>` 3.16 ns/op | — |
+| `AtomicArray` | `get` / `get_mut` · matrix, 16 workers, disjoint slots, one write per eight ops, 4096 B (p99) | 0.14 µs/op | [slower] | `Mutex<Vec>` 36.14 µs/op<br>`Vec<Mutex>` 0.08 µs/op | — | — | `Mutex<Vec>` 73.37 µs/op<br>`Vec<Mutex>` 0.15 µs/op | — |
+| `AtomicArray` | `push` · matrix, 16 producers, 64 B, 512 appends each | 30.16 ns/op | [faster] | `Mutex<Vec>` 102.61 ns/op | — | — | `Mutex<Vec>` 534.52 ns/op | — |
+| `AtomicArray` | `push` · matrix, 16 producers, 4096 B, 128 appends each | 1043.85 ns/op | [faster] | `Mutex<Vec>` 1306.05 ns/op | — | — | `Mutex<Vec>` 2168.90 ns/op | — |
+| `AtomicArray` | `get` / `get_mut` · matrix, 32 workers, shared slot, one write per eight ops, 8 B | 32.24 ns/op | [faster] | `Mutex<Vec>` 91.16 ns/op<br>`Vec<Mutex>` 86.66 ns/op | — | — | `Mutex<Vec>` 557.99 ns/op<br>`Vec<Mutex>` 386.43 ns/op | — |
+| `AtomicArray` | `get` / `get_mut` · matrix, 32 workers, shared slot, one write per eight ops, 8 B (p99) | 5.21 µs/op | [faster] | `Mutex<Vec>` 37.70 µs/op<br>`Vec<Mutex>` 33.98 µs/op | — | — | `Mutex<Vec>` 96.07 µs/op<br>`Vec<Mutex>` 80.01 µs/op | — |
+| `AtomicArray` | `get` / `get_mut` · matrix, 32 workers, disjoint slots, one write per eight ops, 8 B | 5.43 ns/op | [faster] | `Mutex<Vec>` 97.88 ns/op<br>`Vec<Mutex>` 5.75 ns/op | — | — | `Mutex<Vec>` 630.55 ns/op<br>`Vec<Mutex>` 6.35 ns/op | — |
+| `AtomicArray` | `get` / `get_mut` · matrix, 32 workers, disjoint slots, one write per eight ops, 8 B (p99) | 0.16 µs/op | [slower] | `Mutex<Vec>` 35.47 µs/op<br>`Vec<Mutex>` 0.10 µs/op | — | — | `Mutex<Vec>` 111.54 µs/op<br>`Vec<Mutex>` 0.15 µs/op | — |
+| `AtomicArray` | `push` · matrix, 32 producers, 8 B, 3125 appends each | 16.30 ns/op | [faster] | `Mutex<Vec>` 85.61 ns/op | — | — | `Mutex<Vec>` 794.41 ns/op | — |
+| `AtomicArray` | `reset_with` · matrix, sparse 4096 slots, handoff after live guard | 1200.00 ns/op | [faster] | `Mutex<Vec>` 29100.00 ns/op | — | — | `Mutex<Vec>` 22800.00 ns/op | — |
+| `AtomicArray` | `reset_with` · matrix, sparse 65536 slots, handoff after live guard | 1100.00 ns/op | [faster] | `Mutex<Vec>` 5700.00 ns/op | — | — | `Mutex<Vec>` 7000.00 ns/op | — |
+| `AtomicArray` | `as_vec` · clone 256 usize values into a Vec | 53.91 ns/op | [slower] | `Mutex<Vec>` 50.00 ns/op | — | — | `Mutex<Vec>` 49.22 ns/op | — |
+| `AtomicArray` | `for_each` · read all 256 elements | 1194.53 ns/op | [slower] | `Mutex<Vec>` 72.27 ns/op | — | — | `Mutex<Vec>` 70.31 ns/op | — |
+| `AtomicArray` | `for_each_mut` · increment all 256 elements | 1204.30 ns/op | [slower] | `Mutex<Vec>` 35.55 ns/op | — | — | `Mutex<Vec>` 35.94 ns/op | — |
+| `AtomicArray` | `chunk_indices` · split 256 indices into up to 6 chunks | 35.94 ns/op | [faster] | `Mutex<Vec>` 45.70 ns/op | — | — | `Mutex<Vec>` 44.53 ns/op | — |
+| `AtomicArray` | `FromIterator::from_iter` · collect 256 values and drop | 70.31 ns/op | [faster] | `Arc<Mutex<Vec>>` 80.08 ns/op | — | — | `Arc<Mutex<Vec>>` 80.08 ns/op | — |
+| `AtomicArray` | `FromIterator::from_iter` · collect 256 filtered values with unknown length and drop | 483.59 ns/op | [faster] | `Arc<Mutex<Vec>>` 634.38 ns/op | — | — | `Arc<Mutex<Vec>>` 641.41 ns/op | — |
+| `AtomicArray` | `FromIterator::from_iter` · collect four 2 KiB values with 32 slots and drop | 210.55 ns/op | [faster] | `Arc<Mutex<Vec>>` 294.14 ns/op | — | — | `Arc<Mutex<Vec>>` 295.70 ns/op | — |
+| `AtomicArray` | `Drop::drop` · last handle with 256 elements | 44.53 ns/op | [faster] | `Arc<Mutex<Vec>>` 45.70 ns/op | — | — | `Arc<Mutex<Vec>>` 45.70 ns/op | — |
+| `AtomicArray` | `Drop::drop` · last handle with 8 boxed values in 4,096 slots | 250.00 ns/op | [faster] | `Arc<Mutex<Vec>>` 251.56 ns/op | — | — | `Arc<Mutex<Vec>>` 254.69 ns/op | — |
+| `AtomicArray` | `get_mut` · 4 writers, disjoint initialized slots | 7.16 ns/op | [slower] | `RwLock<Vec>` 61.49 ns/op<br>`Vec<Mutex>` 7.33 ns/op | — | — | `RwLock<Vec>` 38.43 ns/op<br>`Vec<Mutex>` 5.81 ns/op | — |
+| `AtomicBuffer` | `new` · construct and drop a cloneable handle to 32 empty slots | 48.05 ns/op | [faster] | — | `Arc<ArrayQueue>` 104.30 ns/op | — | — | — |
+| `AtomicBuffer` | `with_capacity` · construct and retain a cloneable handle to 256 empty slots | 86.72 ns/op | [faster] | — | `Arc<ArrayQueue>` 189.45 ns/op | — | — | — |
+| `AtomicBuffer` | `Drop::drop` · destroy a queue with 256 empty slots | 24.22 ns/op | [faster] | — | `Arc<ArrayQueue>` 55.08 ns/op | — | — | — |
+| `AtomicBuffer` | `push_box` · transfer preallocated Box | 8.20 ns/op | [slower] | — | `ArrayQueue` 7.81 ns/op | — | — | — |
+| `AtomicBuffer` | `pop_box` · pop and drop one Box | 48.05 ns/op | [slower] | — | `ArrayQueue` 42.58 ns/op | — | — | — |
+| `AtomicBuffer` | `pop_box` · poll empty one-slot buffer | 0.76 ns/op | [faster] | — | `ArrayQueue` 8.22 ns/op | — | — | — |
+| `AtomicBuffer` | `pop_box` · pop and drop one Box from a one-slot buffer | 30.47 ns/op | [slower] | — | `ArrayQueue` 23.44 ns/op | — | — | — |
+| `AtomicBuffer` | `len_approx` · stable queue with 256 entries | 0.89 ns/op | [faster] | — | `ArrayQueue` 1.33 ns/op | — | — | — |
+| `AtomicBuffer` | `is_empty_fast` · stable queue with 256 entries | 0.69 ns/op | [slower] | — | `ArrayQueue` 0.59 ns/op | — | — | — |
+| `AtomicBuffer` | `drain_all` · consume iterator and free all 256 boxes | 5128.91 ns/op | [faster] | — | `ArrayQueue` 5260.94 ns/op | — | — | — |
+| `AtomicBuffer` | `drain_to_vec` · collect 256 pointers, then free all boxes | 4257.42 ns/op | [faster] | — | `ArrayQueue` 7258.59 ns/op | — | — | — |
+| `AtomicBuffer` | `Drop::drop` · last handle with 256 boxed values | 4145.70 ns/op | [slower] | — | `Arc<ArrayQueue>` 4110.94 ns/op | — | — | — |
+| `AtomicBuffer` | `Drop::drop` · last handle with 8 boxed values in 4,096 slots | 459.38 ns/op | [slower] | — | `Arc<ArrayQueue>` 348.44 ns/op | — | — | — |
+| `AtomicBuffer` | `push_box + pop_box` · 1+1 split transfer, capacity 1 | 224.77 ns/item | [faster] | — | `ArrayQueue` 236.62 ns/item | — | — | — |
+| `AtomicBuffer` | `burst delivery latency` · 1+1 split transfer, capacity 1 (p99) | 25.30 µs/burst | [faster] | — | `ArrayQueue` 25.40 µs/burst | — | — | — |
+| `AtomicBuffer` | `full queue` · 1+1 split transfer, capacity 1 | 1.88 retries/item | — | — | `ArrayQueue` 1.02 retries/item | — | — | — |
+| `AtomicBuffer` | `empty queue` · 1+1 split transfer, capacity 1 | 1.73 retries/item | — | — | `ArrayQueue` 1.08 retries/item | — | — | — |
+| `AtomicBuffer` | `push_box + pop_box` · 1+1 split transfer, capacity 2 | 115.26 ns/item | [faster] | — | `ArrayQueue` 164.75 ns/item | — | — | — |
+| `AtomicBuffer` | `burst delivery latency` · 1+1 split transfer, capacity 2 (p99) | 17.30 µs/burst | [faster] | — | `ArrayQueue` 19.90 µs/burst | — | — | — |
+| `AtomicBuffer` | `full queue` · 1+1 split transfer, capacity 2 | 0.71 retries/item | — | — | `ArrayQueue` 0.15 retries/item | — | — | — |
+| `AtomicBuffer` | `empty queue` · 1+1 split transfer, capacity 2 | 0.70 retries/item | — | — | `ArrayQueue` 0.37 retries/item | — | — | — |
+| `AtomicBuffer` | `push_box + pop_box` · 1+1 split transfer, capacity 32 | 31.57 ns/item | [faster] | — | `ArrayQueue` 66.68 ns/item | — | — | — |
+| `AtomicBuffer` | `burst delivery latency` · 1+1 split transfer, capacity 32 (p99) | 5.50 µs/burst | [faster] | — | `ArrayQueue` 10.90 µs/burst | — | — | — |
+| `AtomicBuffer` | `full queue` · 1+1 split transfer, capacity 32 | 0.01 retries/item | — | — | `ArrayQueue` 0.01 retries/item | — | — | — |
 | `AtomicBuffer` | `empty queue` · 1+1 split transfer, capacity 32 | 0.01 retries/item | — | — | `ArrayQueue` 0.00 retries/item | — | — | — |
-| `AtomicBuffer` | `push_box + pop_box` · 1+1 split transfer, capacity 256 | 41.42 ns/item | [faster] | — | `ArrayQueue` 48.68 ns/item | — | — | — |
-| `AtomicBuffer` | `burst delivery latency` · 1+1 split transfer, capacity 256 (p99) | 24.50 µs/burst | [faster] | — | `ArrayQueue` 26.00 µs/burst | — | — | — |
-| `AtomicBuffer` | `full queue` · 1+1 split transfer, capacity 256 | 0.03 retries/item | — | — | `ArrayQueue` 0.00 retries/item | — | — | — |
+| `AtomicBuffer` | `push_box + pop_box` · 1+1 split transfer, capacity 256 | 37.79 ns/item | [faster] | — | `ArrayQueue` 66.82 ns/item | — | — | — |
+| `AtomicBuffer` | `burst delivery latency` · 1+1 split transfer, capacity 256 (p99) | 18.60 µs/burst | [faster] | — | `ArrayQueue` 37.60 µs/burst | — | — | — |
+| `AtomicBuffer` | `full queue` · 1+1 split transfer, capacity 256 | 0.07 retries/item | — | — | `ArrayQueue` 0.01 retries/item | — | — | — |
 | `AtomicBuffer` | `empty queue` · 1+1 split transfer, capacity 256 | 0.00 retries/item | — | — | `ArrayQueue` 0.00 retries/item | — | — | — |
-| `AtomicBuffer` | `push_box + pop_box` · 1+1 split transfer, capacity 4096 | 23.24 ns/item | [slower] | — | `ArrayQueue` 16.02 ns/item | — | — | — |
-| `AtomicBuffer` | `burst delivery latency` · 1+1 split transfer, capacity 4096 (p99) | 20.50 µs/burst | [slower] | — | `ArrayQueue` 20.00 µs/burst | — | — | — |
+| `AtomicBuffer` | `push_box + pop_box` · 1+1 split transfer, capacity 4096 | 33.37 ns/item | [slower] | — | `ArrayQueue` 21.14 ns/item | — | — | — |
+| `AtomicBuffer` | `burst delivery latency` · 1+1 split transfer, capacity 4096 (p99) | 6.60 µs/burst | [faster] | — | `ArrayQueue` 41.20 µs/burst | — | — | — |
 | `AtomicBuffer` | `full queue` · 1+1 split transfer, capacity 4096 | 0.00 retries/item | — | — | `ArrayQueue` 0.00 retries/item | — | — | — |
-| `AtomicBuffer` | `empty queue` · 1+1 split transfer, capacity 4096 | 0.00 retries/item | — | — | `ArrayQueue` 0.00 retries/item | — | — | — |
-| `AtomicBuffer` | `push_box + pop_box` · 2+2 split transfer, capacity 1 | 201.93 ns/item | [faster] | — | `ArrayQueue` 263.15 ns/item | — | — | — |
-| `AtomicBuffer` | `burst delivery latency` · 2+2 split transfer, capacity 1 (p99) | 72.40 µs/burst | [faster] | — | `ArrayQueue` 119.00 µs/burst | — | — | — |
-| `AtomicBuffer` | `full queue` · 2+2 split transfer, capacity 1 | 1.66 retries/item | — | — | `ArrayQueue` 1.14 retries/item | — | — | — |
-| `AtomicBuffer` | `empty queue` · 2+2 split transfer, capacity 1 | 1.50 retries/item | — | — | `ArrayQueue` 1.07 retries/item | — | — | — |
-| `AtomicBuffer` | `push_box + pop_box` · 2+2 split transfer, capacity 2 | 117.30 ns/item | [faster] | — | `ArrayQueue` 166.10 ns/item | — | — | — |
-| `AtomicBuffer` | `burst delivery latency` · 2+2 split transfer, capacity 2 (p99) | 48.10 µs/burst | [faster] | — | `ArrayQueue` 70.30 µs/burst | — | — | — |
-| `AtomicBuffer` | `full queue` · 2+2 split transfer, capacity 2 | 0.54 retries/item | — | — | `ArrayQueue` 0.20 retries/item | — | — | — |
-| `AtomicBuffer` | `empty queue` · 2+2 split transfer, capacity 2 | 0.57 retries/item | — | — | `ArrayQueue` 0.20 retries/item | — | — | — |
-| `AtomicBuffer` | `push_box + pop_box` · 2+2 split transfer, capacity 32 | 50.62 ns/item | [faster] | — | `ArrayQueue` 64.39 ns/item | — | — | — |
-| `AtomicBuffer` | `burst delivery latency` · 2+2 split transfer, capacity 32 (p99) | 32.00 µs/burst | [faster] | — | `ArrayQueue` 40.00 µs/burst | — | — | — |
-| `AtomicBuffer` | `full queue` · 2+2 split transfer, capacity 32 | 0.08 retries/item | — | — | `ArrayQueue` 0.01 retries/item | — | — | — |
-| `AtomicBuffer` | `empty queue` · 2+2 split transfer, capacity 32 | 0.04 retries/item | — | — | `ArrayQueue` 0.00 retries/item | — | — | — |
-| `AtomicBuffer` | `push_box + pop_box` · 2+2 split transfer, capacity 256 | 46.58 ns/item | [faster] | — | `ArrayQueue` 52.57 ns/item | — | — | — |
-| `AtomicBuffer` | `burst delivery latency` · 2+2 split transfer, capacity 256 (p99) | 41.30 µs/burst | [faster] | — | `ArrayQueue` 44.80 µs/burst | — | — | — |
-| `AtomicBuffer` | `full queue` · 2+2 split transfer, capacity 256 | 0.03 retries/item | — | — | `ArrayQueue` 0.01 retries/item | — | — | — |
-| `AtomicBuffer` | `empty queue` · 2+2 split transfer, capacity 256 | 0.01 retries/item | — | — | `ArrayQueue` 0.00 retries/item | — | — | — |
-| `AtomicBuffer` | `push_box + pop_box` · 2+2 split transfer, capacity 4096 | 29.70 ns/item | [slower] | — | `ArrayQueue` 18.44 ns/item | — | — | — |
-| `AtomicBuffer` | `burst delivery latency` · 2+2 split transfer, capacity 4096 (p99) | 33.80 µs/burst | [faster] | — | `ArrayQueue` 36.30 µs/burst | — | — | — |
+| `AtomicBuffer` | `empty queue` · 1+1 split transfer, capacity 4096 | 0.03 retries/item | — | — | `ArrayQueue` 0.00 retries/item | — | — | — |
+| `AtomicBuffer` | `push_box + pop_box` · 2+2 split transfer, capacity 1 | 201.28 ns/item | [faster] | — | `ArrayQueue` 225.05 ns/item | — | — | — |
+| `AtomicBuffer` | `burst delivery latency` · 2+2 split transfer, capacity 1 (p99) | 50.90 µs/burst | [faster] | — | `ArrayQueue` 95.20 µs/burst | — | — | — |
+| `AtomicBuffer` | `full queue` · 2+2 split transfer, capacity 1 | 1.89 retries/item | — | — | `ArrayQueue` 1.06 retries/item | — | — | — |
+| `AtomicBuffer` | `empty queue` · 2+2 split transfer, capacity 1 | 1.71 retries/item | — | — | `ArrayQueue` 1.06 retries/item | — | — | — |
+| `AtomicBuffer` | `push_box + pop_box` · 2+2 split transfer, capacity 2 | 122.76 ns/item | [faster] | — | `ArrayQueue` 167.53 ns/item | — | — | — |
+| `AtomicBuffer` | `burst delivery latency` · 2+2 split transfer, capacity 2 (p99) | 37.50 µs/burst | [faster] | — | `ArrayQueue` 59.90 µs/burst | — | — | — |
+| `AtomicBuffer` | `full queue` · 2+2 split transfer, capacity 2 | 0.55 retries/item | — | — | `ArrayQueue` 0.14 retries/item | — | — | — |
+| `AtomicBuffer` | `empty queue` · 2+2 split transfer, capacity 2 | 0.58 retries/item | — | — | `ArrayQueue` 0.15 retries/item | — | — | — |
+| `AtomicBuffer` | `push_box + pop_box` · 2+2 split transfer, capacity 32 | 56.23 ns/item | [faster] | — | `ArrayQueue` 78.27 ns/item | — | — | — |
+| `AtomicBuffer` | `burst delivery latency` · 2+2 split transfer, capacity 32 (p99) | 33.40 µs/burst | [faster] | — | `ArrayQueue` 41.10 µs/burst | — | — | — |
+| `AtomicBuffer` | `full queue` · 2+2 split transfer, capacity 32 | 0.05 retries/item | — | — | `ArrayQueue` 0.01 retries/item | — | — | — |
+| `AtomicBuffer` | `empty queue` · 2+2 split transfer, capacity 32 | 0.05 retries/item | — | — | `ArrayQueue` 0.00 retries/item | — | — | — |
+| `AtomicBuffer` | `push_box + pop_box` · 2+2 split transfer, capacity 256 | 52.47 ns/item | [faster] | — | `ArrayQueue` 57.31 ns/item | — | — | — |
+| `AtomicBuffer` | `burst delivery latency` · 2+2 split transfer, capacity 256 (p99) | 34.30 µs/burst | [faster] | — | `ArrayQueue` 60.00 µs/burst | — | — | — |
+| `AtomicBuffer` | `full queue` · 2+2 split transfer, capacity 256 | 0.02 retries/item | — | — | `ArrayQueue` 0.01 retries/item | — | — | — |
+| `AtomicBuffer` | `empty queue` · 2+2 split transfer, capacity 256 | 0.07 retries/item | — | — | `ArrayQueue` 0.00 retries/item | — | — | — |
+| `AtomicBuffer` | `push_box + pop_box` · 2+2 split transfer, capacity 4096 | 43.55 ns/item | [slower] | — | `ArrayQueue` 25.09 ns/item | — | — | — |
+| `AtomicBuffer` | `burst delivery latency` · 2+2 split transfer, capacity 4096 (p99) | 33.20 µs/burst | [faster] | — | `ArrayQueue` 70.80 µs/burst | — | — | — |
 | `AtomicBuffer` | `full queue` · 2+2 split transfer, capacity 4096 | 0.00 retries/item | — | — | `ArrayQueue` 0.00 retries/item | — | — | — |
-| `AtomicBuffer` | `empty queue` · 2+2 split transfer, capacity 4096 | 0.04 retries/item | — | — | `ArrayQueue` 0.00 retries/item | — | — | — |
-| `AtomicBuffer` | `push_box + pop_box` · 4+4 split transfer, capacity 1 | 270.81 ns/item | [faster] | — | `ArrayQueue` 275.41 ns/item | — | — | — |
-| `AtomicBuffer` | `burst delivery latency` · 4+4 split transfer, capacity 1 (p99) | 137.70 µs/burst | [faster] | — | `ArrayQueue` 241.00 µs/burst | — | — | — |
-| `AtomicBuffer` | `full queue` · 4+4 split transfer, capacity 1 | 2.32 retries/item | — | — | `ArrayQueue` 1.22 retries/item | — | — | — |
-| `AtomicBuffer` | `empty queue` · 4+4 split transfer, capacity 1 | 2.11 retries/item | — | — | `ArrayQueue` 1.20 retries/item | — | — | — |
-| `AtomicBuffer` | `push_box + pop_box` · 4+4 split transfer, capacity 2 | 152.39 ns/item | [faster] | — | `ArrayQueue` 189.47 ns/item | — | — | — |
-| `AtomicBuffer` | `burst delivery latency` · 4+4 split transfer, capacity 2 (p99) | 80.90 µs/burst | [faster] | — | `ArrayQueue` 142.90 µs/burst | — | — | — |
-| `AtomicBuffer` | `full queue` · 4+4 split transfer, capacity 2 | 0.45 retries/item | — | — | `ArrayQueue` 0.16 retries/item | — | — | — |
-| `AtomicBuffer` | `empty queue` · 4+4 split transfer, capacity 2 | 0.48 retries/item | — | — | `ArrayQueue` 0.16 retries/item | — | — | — |
-| `AtomicBuffer` | `push_box + pop_box` · 4+4 split transfer, capacity 32 | 82.97 ns/item | [faster] | — | `ArrayQueue` 86.63 ns/item | — | — | — |
-| `AtomicBuffer` | `burst delivery latency` · 4+4 split transfer, capacity 32 (p99) | 70.30 µs/burst | [faster] | — | `ArrayQueue` 87.20 µs/burst | — | — | — |
-| `AtomicBuffer` | `full queue` · 4+4 split transfer, capacity 32 | 0.08 retries/item | — | — | `ArrayQueue` 0.02 retries/item | — | — | — |
-| `AtomicBuffer` | `empty queue` · 4+4 split transfer, capacity 32 | 0.06 retries/item | — | — | `ArrayQueue` 0.00 retries/item | — | — | — |
-| `AtomicBuffer` | `push_box + pop_box` · 4+4 split transfer, capacity 256 | 64.92 ns/item | [faster] | — | `ArrayQueue` 75.79 ns/item | — | — | — |
-| `AtomicBuffer` | `burst delivery latency` · 4+4 split transfer, capacity 256 (p99) | 83.10 µs/burst | [faster] | — | `ArrayQueue` 90.30 µs/burst | — | — | — |
-| `AtomicBuffer` | `full queue` · 4+4 split transfer, capacity 256 | 0.03 retries/item | — | — | `ArrayQueue` 0.01 retries/item | — | — | — |
-| `AtomicBuffer` | `empty queue` · 4+4 split transfer, capacity 256 | 0.10 retries/item | — | — | `ArrayQueue` 0.00 retries/item | — | — | — |
-| `AtomicBuffer` | `push_box + pop_box` · 4+4 split transfer, capacity 4096 | 40.99 ns/item | [faster] | — | `ArrayQueue` 44.73 ns/item | — | — | — |
-| `AtomicBuffer` | `burst delivery latency` · 4+4 split transfer, capacity 4096 (p99) | 85.40 µs/burst | [faster] | — | `ArrayQueue` 346.90 µs/burst | — | — | — |
+| `AtomicBuffer` | `empty queue` · 2+2 split transfer, capacity 4096 | 0.08 retries/item | — | — | `ArrayQueue` 0.00 retries/item | — | — | — |
+| `AtomicBuffer` | `push_box + pop_box` · 4+4 split transfer, capacity 1 | 202.57 ns/item | [faster] | — | `ArrayQueue` 235.78 ns/item | — | — | — |
+| `AtomicBuffer` | `burst delivery latency` · 4+4 split transfer, capacity 1 (p99) | 95.50 µs/burst | [faster] | — | `ArrayQueue` 152.60 µs/burst | — | — | — |
+| `AtomicBuffer` | `full queue` · 4+4 split transfer, capacity 1 | 2.39 retries/item | — | — | `ArrayQueue` 1.20 retries/item | — | — | — |
+| `AtomicBuffer` | `empty queue` · 4+4 split transfer, capacity 1 | 2.22 retries/item | — | — | `ArrayQueue` 1.16 retries/item | — | — | — |
+| `AtomicBuffer` | `push_box + pop_box` · 4+4 split transfer, capacity 2 | 132.76 ns/item | [faster] | — | `ArrayQueue` 167.99 ns/item | — | — | — |
+| `AtomicBuffer` | `burst delivery latency` · 4+4 split transfer, capacity 2 (p99) | 100.30 µs/burst | [faster] | — | `ArrayQueue` 144.10 µs/burst | — | — | — |
+| `AtomicBuffer` | `full queue` · 4+4 split transfer, capacity 2 | 0.44 retries/item | — | — | `ArrayQueue` 0.14 retries/item | — | — | — |
+| `AtomicBuffer` | `empty queue` · 4+4 split transfer, capacity 2 | 0.44 retries/item | — | — | `ArrayQueue` 0.17 retries/item | — | — | — |
+| `AtomicBuffer` | `push_box + pop_box` · 4+4 split transfer, capacity 32 | 93.75 ns/item | [slower] | — | `ArrayQueue` 80.58 ns/item | — | — | — |
+| `AtomicBuffer` | `burst delivery latency` · 4+4 split transfer, capacity 32 (p99) | 88.90 µs/burst | [slower] | — | `ArrayQueue` 70.60 µs/burst | — | — | — |
+| `AtomicBuffer` | `full queue` · 4+4 split transfer, capacity 32 | 0.06 retries/item | — | — | `ArrayQueue` 0.01 retries/item | — | — | — |
+| `AtomicBuffer` | `empty queue` · 4+4 split transfer, capacity 32 | 0.19 retries/item | — | — | `ArrayQueue` 0.00 retries/item | — | — | — |
+| `AtomicBuffer` | `push_box + pop_box` · 4+4 split transfer, capacity 256 | 76.25 ns/item | [faster] | — | `ArrayQueue` 87.33 ns/item | — | — | — |
+| `AtomicBuffer` | `burst delivery latency` · 4+4 split transfer, capacity 256 (p99) | 110.90 µs/burst | [faster] | — | `ArrayQueue` 116.00 µs/burst | — | — | — |
+| `AtomicBuffer` | `full queue` · 4+4 split transfer, capacity 256 | 0.05 retries/item | — | — | `ArrayQueue` 0.01 retries/item | — | — | — |
+| `AtomicBuffer` | `empty queue` · 4+4 split transfer, capacity 256 | 0.17 retries/item | — | — | `ArrayQueue` 0.00 retries/item | — | — | — |
+| `AtomicBuffer` | `push_box + pop_box` · 4+4 split transfer, capacity 4096 | 59.23 ns/item | [slower] | — | `ArrayQueue` 33.98 ns/item | — | — | — |
+| `AtomicBuffer` | `burst delivery latency` · 4+4 split transfer, capacity 4096 (p99) | 89.60 µs/burst | [faster] | — | `ArrayQueue` 139.30 µs/burst | — | — | — |
 | `AtomicBuffer` | `full queue` · 4+4 split transfer, capacity 4096 | 0.00 retries/item | — | — | `ArrayQueue` 0.00 retries/item | — | — | — |
-| `AtomicBuffer` | `empty queue` · 4+4 split transfer, capacity 4096 | 0.02 retries/item | — | — | `ArrayQueue` 0.00 retries/item | — | — | — |
-| `AtomicBuffer` | `push_box + pop_box` · 4 threads, Box round trip, 256-slot capacity | 208.80 ns/pair | [slower] | — | `ArrayQueue` 164.04 ns/pair | — | — | — |
-| `AtomicCell` | `new` · usize, construct and drop a cloneable handle | 42.25 ns/op | [faster] | `Arc<Mutex>` 49.13 ns/op | `Arc<Crossbeam AtomicCell>` 47.40 ns/op | — | — | — |
-| `AtomicCell` | `get` · usize | 11.77 ns/op | [faster] | `Mutex` 14.03 ns/op | — | — | — | — |
-| `AtomicCell` | `get_mut` · usize | 15.93 ns/op | [faster] | `Mutex` 19.16 ns/op | — | — | — | — |
-| `AtomicCell` | `into_inner` · usize, sole owner | 27.73 ns/op | [faster] | `Arc<Mutex>` 37.89 ns/op | `Arc<Crossbeam AtomicCell>` 35.94 ns/op | — | — | — |
-| `AtomicCell` | `swap` · usize | 9.09 ns/op | [faster] | — | `AtomicCell` 9.59 ns/op | — | — | — |
-| `AtomicCell` | `store` · usize | 9.39 ns/op | [slower] | — | `AtomicCell` 0.43 ns/op | — | — | — |
-| `AtomicCell` | `compare_exchange` · usize | 9.18 ns/op | [faster] | — | `AtomicCell` 9.27 ns/op | — | — | — |
-| `AtomicCell` | `compare_exchange` · usize, mismatch and drop returned guard | 13.36 ns/op | [faster] | `Mutex` 14.57 ns/op | — | — | — | — |
-| `AtomicCell` | `Clone::clone` · clone and drop nonfinal handle | 10.88 ns/op | [slower] | `Arc<Mutex>` 10.87 ns/op | — | — | — | — |
-| `AtomicCell` | `Drop::drop` · last handle, usize | 19.14 ns/op | [faster] | `Arc<Mutex>` 26.17 ns/op | — | — | — | — |
-| `AtomicCell` | `swap` · 4 writers, one shared usize | 9.38 ns/op | [faster] | `Mutex` 107.10 ns/op | `AtomicCell` 31.47 ns/op | — | — | — |
-| `AtomicHashMap` | `new` · empty cloneable map with 64 shards, construct and drop | 282.81 ns/op | [faster] | — | — | `Arc<DashMap>` 360.94 ns/op | — | — |
-| `AtomicHashMap` | `with_capacity + insert` · construct with a 256-entry hint, insert 256 pairs, and drop | 2779.69 ns/op | [faster] | `Arc<std RwLock<HashMap>>` 4861.33 ns/op | — | `Arc<DashMap>` 10201.56 ns/op | — | — |
-| `AtomicHashMap` | `with_shard_amount` · 16 shards, construct and drop | 51.17 ns/op | [faster] | — | — | `Arc<DashMap>` 114.06 ns/op | — | — |
-| `AtomicHashMap` | `insert` · replace existing value | 9.79 ns/op | [faster] | `RwLock<HashMap>` 25.02 ns/op | — | `(64 shards)` 22.36 ns/op | — | — |
-| `AtomicHashMap` | `get` · guarded copy for an existing key | 18.10 ns/op | [faster] | `RwLock<HashMap>` 32.62 ns/op | — | `(64 shards)` 31.55 ns/op | — | — |
-| `AtomicHashMap` | `get_mut` · guarded write for an existing key | 12.26 ns/op | [faster] | `RwLock<HashMap>` 20.94 ns/op | — | `(64 shards)` 20.90 ns/op | — | — |
-| `AtomicHashMap` | `contains_key` · existing key | 6.36 ns/op | [faster] | `RwLock<HashMap>` 20.84 ns/op | — | `(64 shards)` 19.51 ns/op | — | — |
-| `AtomicHashMap` | `len` · 256 entries | 0.74 ns/op | [faster] | `RwLock<HashMap>` 15.40 ns/op | — | `(64 shards)` 709.44 ns/op | — | — |
-| `AtomicHashMap` | `is_empty` · 256 entries | 0.64 ns/op | [faster] | `RwLock<HashMap>` 14.86 ns/op | — | `(64 shards)` 695.86 ns/op | — | — |
-| `AtomicHashMap` | `capacity` · query the configured bucket capacity | 0.53 ns/op | — | — | — | — | — | — |
-| `AtomicHashMap` | `remove` · remove an existing key and return value | 13.28 ns/op | [faster] | `RwLock<HashMap>` 66.41 ns/op | — | `(64 shards)` 78.12 ns/op | — | — |
-| `AtomicHashMap` | `insert` · insert 256 new key/value pairs | 14.06 ns/op | [faster] | `RwLock<HashMap>` 56.25 ns/op | — | `(64 shards)` 55.47 ns/op | — | — |
-| `AtomicHashMap` | `clear` · clear 256 key/value pairs | 10.94 ns/op | [faster] | `RwLock<HashMap>` 36.33 ns/op | — | `(64 shards)` 3461.72 ns/op | — | — |
-| `AtomicHashMap` | `clear` · clear one key/value pair | 8.98 ns/op | [faster] | `RwLock<HashMap>` 14.84 ns/op | — | `(64 shards)` 827.73 ns/op | — | — |
-| `AtomicHashMap` | `clear` · clear one key/value pair, 4,096-entry capacity hint | 107.81 ns/op | [faster] | `RwLock<HashMap>` 178.12 ns/op | — | `(64 shards)` 839.06 ns/op | — | — |
-| `AtomicHashMap` | `clear` · clear one key/value pair, 65,536-entry capacity hint | 168.75 ns/op | [faster] | `RwLock<HashMap>` 5000.00 ns/op | — | `(64 shards)` 918.75 ns/op | — | — |
-| `AtomicHashMap` | `clear + insert` · clear and refill 256 key/value pairs | 2625.00 ns/op | [faster] | `RwLock<HashMap>` 4503.12 ns/op | — | `(64 shards)` 8403.12 ns/op | — | — |
-| `AtomicHashMap` | `as_vec` · collect 256 key/value pairs (order unspecified) | 116.80 ns/op | [faster] | `RwLock<HashMap>` 308.20 ns/op | — | `(64 shards)` 7801.95 ns/op | — | — |
-| `AtomicHashMap` | `hasher` · hash a key with the same builder under a read guard | 18.00 ns/op | [faster] | `RwLock<HashMap>` 23.90 ns/op | — | — | — | — |
-| `AtomicHashMap` | `Drop::drop` · last handle with 256 entries | 73.05 ns/op | [faster] | — | — | `Arc<DashMap>` 1978.12 ns/op | — | — |
-| `AtomicHashMap` | `Drop::drop` · last handle with one entry, 4,096-entry capacity hint | 251.56 ns/op | [faster] | — | — | `Arc<DashMap>` 4615.62 ns/op | — | — |
-| `AtomicHashMap` | `get` · miss in a reserved map with 16 keys and a 4,096-entry capacity hint | 18.32 ns/op | [faster] | `RwLock<HashMap>` 25.09 ns/op | — | `(64 shards)` 21.12 ns/op | — | — |
-| `AtomicHashMap` | `get + insert` · 4 threads, 50% lookup and 50% replace, 256 keys | 20.63 ns/op | [faster] | `RwLock<HashMap>` 185.64 ns/op | — | `(64 shards)` 22.99 ns/op | — | — |
-| `AtomicVec` | `new` · construct and drop a cloneable empty FIFO | 58.59 ns/op | [faster] | `Arc<Mutex<VecDeque>>` 62.89 ns/op | `Arc<Crossbeam SegQueue>` 67.58 ns/op | — | — | — |
-| `AtomicVec` | `with_capacity` · hint of 256 elements, construct and drop | 281.64 ns/op | — | — | — | — | — | — |
-| `AtomicVec` | `with_capacity` · hint of 2,048 elements, construct and drop | 230.47 ns/op | — | — | — | — | — | — |
-| `AtomicVec` | `with_capacity` · hint of 2,048 16 KiB elements, construct and drop | 531562.50 ns/op | — | — | — | — | — | — |
-| `AtomicVec` | `with_capacity + push_batch` · reserve and fill 256 16 KiB elements, then drop | 1172362.50 ns/op | [slower] | `Arc<Mutex<VecDeque>>` 1049812.50 ns/op | — | — | — | — |
-| `AtomicVec` | `init_with` · initialize 256 usize values and drop | 360.16 ns/op | [faster] | `Arc<Mutex<VecDeque>>` 442.19 ns/op | — | — | — | — |
-| `AtomicVec` | `push` · append a new value after 30 queued values | 15.23 ns/op | [faster] | `Mutex<VecDeque>` 212.11 ns/op | `SegQueue` 109.38 ns/op | — | — | — |
-| `AtomicVec` | `push_batch` · append 64 individually published values to an empty FIFO | 1062.50 ns/op | [faster] | `Mutex<VecDeque>` 1743.36 ns/op | — | — | — | — |
-| `AtomicVec` | `pop` · empty FIFO | 1.24 ns/op | [faster] | `Mutex<VecDeque>` 17.08 ns/op | `SegQueue` 10.83 ns/op | — | — | — |
-| `AtomicVec` | `pop` · remove oldest value from a prefilled FIFO | 12.11 ns/op | [faster] | `Mutex<VecDeque>` 20.31 ns/op | `SegQueue` 37.89 ns/op | — | — | — |
-| `AtomicVec` | `pop + push` · rotate a FIFO with 8 queued values | 23.49 ns/pair | [faster] | `Mutex<VecDeque>` 34.20 ns/pair | `SegQueue` 50.30 ns/pair | — | — | — |
-| `AtomicVec` | `pop_batch` · return 8 oldest values in a Vec | 96.88 ns/op | [faster] | `Mutex<VecDeque>` 118.75 ns/op | — | — | — | — |
-| `AtomicVec` | `pop_batch` · return 64 oldest values in a Vec | 118.75 ns/op | [faster] | `Mutex<VecDeque>` 249.61 ns/op | — | — | — | — |
-| `AtomicVec` | `pop_batch` · request 512 values from a FIFO with 256 values | 66.80 ns/op | [faster] | `Mutex<VecDeque>` 708.98 ns/op | — | — | — | — |
-| `AtomicVec` | `as_vec` · consume all 256 queued values into a Vec | 70.70 ns/op | [faster] | `Mutex<VecDeque>` 714.84 ns/op | — | — | — | — |
-| `AtomicVec` | `drain` · consume all 4,096 queued values into a Vec | 190.62 ns/op | [faster] | `Mutex<VecDeque>` 7812.50 ns/op | `SegQueue` 83378.12 ns/op | — | — | — |
-| `AtomicVec` | `reset_with` · replace 256 values with new values | 254.30 ns/op | [slower] | `Mutex<VecDeque>` 218.75 ns/op | — | — | — | — |
-| `AtomicVec` | `len` · 256 elements | 0.70 ns/op | [faster] | `Mutex<VecDeque>` 12.51 ns/op | — | — | — | — |
-| `AtomicVec` | `capacity` · 256 elements, block-based capacity | 2.23 ns/op | — | — | — | — | — | — |
-| `AtomicVec` | `get` · copy a value by index | 6.66 ns/op | [faster] | `Mutex<VecDeque>` 11.04 ns/op | — | — | — | — |
-| `AtomicVec` | `swap` · exchange first and last positions | 10.67 ns/op | [faster] | `Mutex<VecDeque>` 13.54 ns/op | — | — | — | — |
-| `AtomicVec` | `remove` · remove middle element | 32.42 ns/op | [faster] | `Mutex<VecDeque>` 37.50 ns/op | — | — | — | — |
-| `AtomicVec` | `reverse` · reverse all 256 elements | 64.06 ns/op | [faster] | `Mutex<VecDeque>` 71.88 ns/op | — | — | — | — |
-| `AtomicVec` | `index_of` · search for an element | 48.06 ns/op | [faster] | `Mutex<VecDeque>` 53.79 ns/op | — | — | — | — |
-| `AtomicVec` | `find` · search and copy an element | 76.34 ns/op | [faster] | `Mutex<VecDeque>` 81.66 ns/op | — | — | — | — |
-| `AtomicVec` | `for_each` · read all 256 elements | 53.12 ns/op | [faster] | `Mutex<VecDeque>` 88.67 ns/op | — | — | — | — |
-| `AtomicVec` | `fold` · sum all 256 elements | 44.53 ns/op | [faster] | `Mutex<VecDeque>` 45.70 ns/op | — | — | — | — |
-| `AtomicVec` | `pop` · consume from one warm prefilled FIFO | 7.03 ns/op | [faster] | `Mutex<VecDeque>` 13.28 ns/op | `SegQueue` 14.84 ns/op | — | — | — |
-| `AtomicVec` | `pop_batch` · empty FIFO, request 4,096 values | 1.56 ns/op | [faster] | `Mutex<VecDeque>` 16.02 ns/op | — | — | — | — |
-| `AtomicVec` | `push` / `pop` · FIFO matrix, 1 workers, 8 B payload | 20.08 ns/pair | [faster] | `Mutex<VecDeque>` 31.39 ns/pair | `SegQueue` 34.14 ns/pair | — | — | — |
-| `AtomicVec` | `push` / `pop` · FIFO matrix, 1 workers, 8 B payload (p99) | 0.07 µs/pair | [slower] | `Mutex<VecDeque>` 0.06 µs/pair | `SegQueue` 0.14 µs/pair | — | — | — |
-| `AtomicVec` | `push` / `pop` · FIFO matrix, 1 workers, 4096 B payload | 271.68 ns/pair | [faster] | `Mutex<VecDeque>` 325.39 ns/pair | `SegQueue` 487.70 ns/pair | — | — | — |
-| `AtomicVec` | `push` / `pop` · FIFO matrix, 1 workers, 4096 B payload (p99) | 8.58 µs/pair | [faster] | `Mutex<VecDeque>` 8.63 µs/pair | `SegQueue` 16.07 µs/pair | — | — | — |
-| `AtomicVec` | `push` / `pop` · FIFO matrix, 2 workers, 8 B payload | 17.88 ns/pair | [faster] | `Mutex<VecDeque>` 178.34 ns/pair | `SegQueue` 39.66 ns/pair | — | — | — |
-| `AtomicVec` | `push` / `pop` · FIFO matrix, 2 workers, 8 B payload (p99) | 0.12 µs/pair | [faster] | `Mutex<VecDeque>` 4.72 µs/pair | `SegQueue` 0.20 µs/pair | — | — | — |
-| `AtomicVec` | `push` / `pop` · FIFO matrix, 4 workers, 8 B payload | 20.32 ns/pair | [faster] | `Mutex<VecDeque>` 216.87 ns/pair | `SegQueue` 47.47 ns/pair | — | — | — |
-| `AtomicVec` | `push` / `pop` · FIFO matrix, 4 workers, 8 B payload (p99) | 0.17 µs/pair | [faster] | `Mutex<VecDeque>` 16.40 µs/pair | `SegQueue` 0.22 µs/pair | — | — | — |
-| `AtomicVec` | `push` / `pop` · FIFO matrix, 4 workers, 4096 B payload | 312.84 ns/pair | [faster] | `Mutex<VecDeque>` 981.98 ns/pair | `SegQueue` 643.80 ns/pair | — | — | — |
-| `AtomicVec` | `push` / `pop` · FIFO matrix, 4 workers, 4096 B payload (p99) | 14.99 µs/pair | [faster] | `Mutex<VecDeque>` 17.18 µs/pair | `SegQueue` 26.17 µs/pair | — | — | — |
-| `AtomicVec` | `push` / `pop` · FIFO matrix, 8 workers, 8 B payload | 23.96 ns/pair | [faster] | `Mutex<VecDeque>` 213.37 ns/pair | `SegQueue` 47.70 ns/pair | — | — | — |
-| `AtomicVec` | `push` / `pop` · FIFO matrix, 8 workers, 8 B payload (p99) | 0.21 µs/pair | [faster] | `Mutex<VecDeque>` 36.92 µs/pair | `SegQueue` 0.28 µs/pair | — | — | — |
-| `AtomicVec` | `push` / `pop` · FIFO matrix, 16 workers, 8 B payload | 30.24 ns/pair | [faster] | `Mutex<VecDeque>` 207.56 ns/pair | `SegQueue` 59.74 ns/pair | — | — | — |
-| `AtomicVec` | `push` / `pop` · FIFO matrix, 16 workers, 8 B payload (p99) | 0.29 µs/pair | [faster] | `Mutex<VecDeque>` 64.98 µs/pair | `SegQueue` 0.38 µs/pair | — | — | — |
-| `AtomicVec` | `push` / `pop` · FIFO matrix, 16 workers, 4096 B payload | 289.77 ns/pair | [faster] | `Mutex<VecDeque>` 1128.47 ns/pair | `SegQueue` 697.80 ns/pair | — | — | — |
-| `AtomicVec` | `push` / `pop` · FIFO matrix, 16 workers, 4096 B payload (p99) | 13.81 µs/pair | [faster] | `Mutex<VecDeque>` 90.86 µs/pair | `SegQueue` 109.97 µs/pair | — | — | — |
-| `AtomicVec` | `push` / `pop` · FIFO matrix, 32 workers, 8 B payload | 37.00 ns/pair | [faster] | `Mutex<VecDeque>` 196.77 ns/pair | `SegQueue` 59.17 ns/pair | — | — | — |
-| `AtomicVec` | `push` / `pop` · FIFO matrix, 32 workers, 8 B payload (p99) | 0.31 µs/pair | [faster] | `Mutex<VecDeque>` 58.71 µs/pair | `SegQueue` 0.38 µs/pair | — | — | — |
-| `AtomicVec` | `push` / `pop` · FIFO matrix, 32 workers, 4096 B payload | 376.20 ns/pair | [faster] | `Mutex<VecDeque>` 1070.00 ns/pair | `SegQueue` 802.21 ns/pair | — | — | — |
-| `AtomicVec` | `push` / `pop` · FIFO matrix, 32 workers, 4096 B payload (p99) | 9.61 µs/pair | [faster] | `Mutex<VecDeque>` 115.62 µs/pair | `SegQueue` 120.19 µs/pair | — | — | — |
-| `AtomicVec` | `FromIterator::from_iter` · collect 256 values and drop | 124.61 ns/op | [faster] | `Arc<Mutex<VecDeque>>` 152.34 ns/op | — | — | — | — |
-| `AtomicVec` | `FromIterator::from_iter` · collect 256 filtered values with unknown length and drop | 810.16 ns/op | [faster] | `Arc<Mutex<VecDeque>>` 1079.69 ns/op | — | — | — | — |
-| `AtomicVec` | `Drop::drop` · last handle with 256 queued values | 54.69 ns/op | [slower] | `Arc<Mutex<VecDeque>>` 51.17 ns/op | — | — | — | — |
-| `AtomicVec` | `push` · 1 writer, 1.2M appends from empty | 10.27 ns/push | [faster] | `Mutex<Vec>` 17.04 ns/push | `SegQueue` 18.05 ns/push | — | — | — |
-| `AtomicVec` | `push` · 4 writers, 1.2M appends from empty | 18.18 ns/push | [faster] | `Mutex<Vec>` 114.69 ns/push | `SegQueue` 21.18 ns/push | — | — | — |
-| `AtomicVec` | `push` · 12 writers, 1.2M appends from empty | 22.97 ns/push | [faster] | `Mutex<Vec>` 126.71 ns/push | `SegQueue` 33.58 ns/push | — | — | — |
-| `AtomicVec` | `push` · 4 writers, 1.2M byte appends from empty | 16.49 ns/push | [faster] | `Mutex<Vec>` 106.30 ns/push | `SegQueue` 19.06 ns/push | — | — | — |
-| `AtomicVec` | `push + pop` · 4 threads, shared FIFO round trip | 18.40 ns/pair | [faster] | `Mutex<VecDeque>` 236.06 ns/pair | `SegQueue` 44.52 ns/pair | — | — | — |
-| `AtomicVec` | `pop_batch` · 4 consumers, remove batches of 64 values from a prefilled FIFO | 162.01 ns/batch | [faster] | `Mutex<VecDeque>` 389.16 ns/batch | — | — | — | — |
-| `AtomicVec` | `push` · 1 writer, 1.2M appends from empty (p99) | 0.05 µs/push | — | `Mutex<Vec>` 0.05 µs/push | `SegQueue` 0.11 µs/push | — | — | — |
-| `AtomicVec` | `push` · 4 writers, 1.2M appends from empty (p99) | 0.07 µs/push | [faster] | `Mutex<Vec>` 12.95 µs/push | `SegQueue` 0.16 µs/push | — | — | — |
-| `AtomicVec` | `push` · 12 writers, 1.2M appends from empty (p99) | 0.14 µs/push | [faster] | `Mutex<Vec>` 59.57 µs/push | `SegQueue` 0.22 µs/push | — | — | — |
-| `Barrier` | `new` / `Default::default` · default one-shot barrier, construct and drop | 88.17 ns/op | — | — | — | — | — | — |
-| `Barrier` | `with_capacity` · four participants per phase, construct and drop | 52.19 ns/op | [slower] | `Arc<std Barrier>` 48.76 ns/op | — | — | — | — |
-| `Barrier` | `wait` · one participant, repeated phases | 7.55 ns/op | [faster] | `Barrier` 27.60 ns/op | — | — | — | — |
-| `Barrier` | `release` · advance a phase with no waiters | 12.61 ns/op | — | — | — | — | — | — |
-| `Barrier` | `wait` · 2 participants, 4,000 phases | 36.60 ns/phase | [faster] | `Barrier` 96.60 ns/phase | — | — | — | — |
-| `Barrier` | `wait` · 4 participants, 4,000 phases | 341.15 ns/phase | [faster] | `Barrier` 1340.62 ns/phase | — | — | — | — |
-| `Barrier` | `wait` · 8 participants, 4,000 phases | 1020.73 ns/phase | [faster] | `Barrier` 9183.85 ns/phase | — | — | — | — |
-| `Mpmc` | `new` · unbounded channel, construct and drop | 85.16 ns/op | [faster] | — | `channel` 169.14 ns/op | — | — | — |
-| `Mpmc` | `bounded` · 256-slot channel, construct and drop | 88.67 ns/op | [faster] | — | `channel` 412.50 ns/op | — | — | — |
-| `Mpmc` | `bounded` · one-slot channel, construct and drop | 84.77 ns/op | [faster] | — | `channel` 297.27 ns/op | — | — | — |
-| `Mpmc` | `send + try_recv` · unbounded channel, first value | 37.89 ns/op | [faster] | — | `channel` 146.09 ns/op | — | — | — |
-| `Mpmc` | `send + try_recv` · one-slot channel, first value | 21.88 ns/op | [faster] | — | `channel` 33.59 ns/op | — | — | — |
-| `Mpmc` | `send` · unbounded channel, 100,000 successful sends | 14.75 ns/op | [faster] | — | `try_send` 28.57 ns/op | — | — | — |
-| `Mpmc` | `send` · bounded channel full, return unsent value | 6.35 ns/op | [faster] | — | `try_send` 11.77 ns/op | — | — | — |
-| `Mpmc` | `try_recv` · queued value | 20.31 ns/op | [faster] | — | `channel` 33.98 ns/op | — | — | — |
-| `Mpmc` | `try_recv` · empty open channel | 4.96 ns/op | [faster] | — | `channel` 16.09 ns/op | — | — | — |
-| `Mpmc` | `try_recv` · empty after close and drain | 4.81 ns/op | [faster] | — | `channel` 19.59 ns/op | — | — | — |
-| `Mpmc` | `recv` · queued value, no blocking | 21.48 ns/op | [faster] | — | `channel` 36.72 ns/op | — | — | — |
-| `Mpmc` | `close` · close empty channel without waiters | 19.53 ns/op | — | — | — | — | — | — |
-| `Mpmc` | `close` · close a previously used, drained unbounded channel without waiters | 19.14 ns/op | — | — | — | — | — | — |
-| `Mpmc` | `Clone::clone` · clone and drop a live bidirectional handle | 14.51 ns/op | [faster] | — | `sender + receiver` 33.30 ns/op | — | — | — |
-| `Mpmc` | `Drop::drop` · last handle to an empty unbounded channel | 29.69 ns/op | [faster] | — | `sender + receiver` 84.77 ns/op | — | — | — |
-| `Mpmc` | `send + try_recv` · unbounded channel, first 4 KiB message | 512.50 ns/op | [faster] | — | `channel` 5250.00 ns/op | — | — | — |
-| `Mpmc` | `send + recv` · one producer and one consumer, unbounded | 19.75 ns/message | [faster] | — | `channel` 42.09 ns/message | — | — | — |
-| `Mpmc` | `send + recv` · one producer and one consumer, one-slot channel | 97.40 ns/message | [faster] | — | `channel` 126.48 ns/message | — | — | — |
-| `Mpmc` | `send + recv` · two producers and two consumers, unbounded | 21.30 ns/message | [faster] | — | `channel` 30.34 ns/message | — | — | — |
-| `RwLock` | `new` · usize, construct and drop | 45.88 ns/op | [faster] | `Arc<std RwLock>` 61.51 ns/op | — | — | `Arc<parking_lot RwLock>` 65.11 ns/op | — |
-| `RwLock` | `lock_exclusive` · uncontended write | 17.99 ns/op | [faster] | `RwLock` 19.62 ns/op | — | — | `RwLock` 18.42 ns/op | — |
-| `RwLock` | `try_lock` · successful write acquisition | 17.92 ns/op | [faster] | `RwLock` 21.40 ns/op | — | — | `RwLock` 19.08 ns/op | — |
-| `RwLock` | `lock_shared` · uncontended read | 16.52 ns/op | [faster] | `RwLock` 20.33 ns/op | — | — | `RwLock` 22.11 ns/op | — |
-| `RwLock` | `try_lock_shared` · successful read acquisition | 14.69 ns/op | [faster] | `RwLock` 18.24 ns/op | — | — | `RwLock` 19.58 ns/op | — |
-| `RwLock` | `Drop::drop` · last handle, usize | 31.64 ns/op | [faster] | `Arc<std RwLock>` 35.94 ns/op | — | — | — | — |
-| `RwLock` | `lock_shared + lock_exclusive` · 3 readers and 1 writer, shared usize | 47.92 ns/op | [faster] | `RwLock` 88.67 ns/op | — | — | `RwLock` 73.83 ns/op | — |
-| `RwLock` | `lock_shared` · 4 readers, one shared usize | 62.95 ns/op | [slower] | `RwLock` 60.87 ns/op | — | — | `RwLock` 69.94 ns/op | — |
-| `SCondVar` | `new` · construct and drop | 0.46 ns/op | — | `Condvar` 0.53 ns/op | — | — | `Condvar` 0.46 ns/op | — |
-| `SCondVar` | `wait_until` · predicate already true | 34.01 ns/op | — | — | — | — | — | — |
-| `SCondVar` | `wait_for_waiters` · zero timeout, no waiters | 65.92 ns/op | — | — | — | — | — | — |
-| `SCondVar` | `notify_one` · no waiters | 0.53 ns/op | — | `Condvar` 14.97 ns/op | — | — | `Condvar` 0.53 ns/op | — |
-| `SpinCell` | `new` · usize, construct and drop | 0.91 ns/op | [slower] | — | — | — | — | `RwLock` 0.71 ns/op |
-| `SpinCell` | `unlock_exclusive` · release preacquired writer | 0.78 ns/op | [faster] | — | — | — | — | `RwLock` 6.25 ns/op |
-| `SpinCell` | `unlock_shared` · release preacquired reader | 6.64 ns/op | [slower] | — | — | — | — | `RwLock` 5.86 ns/op |
-| `SpinCell` | `unlock_all_shared` · release four preacquired readers | 5.86 ns/op | [faster] | — | — | — | — | `RwLock` 25.00 ns/op |
-| `SpinCell` | `lock_shared + lock_exclusive` · 3 readers and 1 writer, shared usize | 38.62 ns/op | [faster] | — | — | — | — | `RwLock` 57.85 ns/op |
-| `SpinCell` | `read/write matrix` · 1 workers, reads only, 1 cells, 8 B payload | 18.38 ns/op | [slower] | `RwLock` 20.46 ns/op | — | — | `RwLock` 22.11 ns/op | `RwLock` 15.71 ns/op |
-| `SpinCell` | `read/write matrix` · 1 workers, writes only, 1 cells, 8 B payload | 9.66 ns/op | [faster] | `RwLock` 20.27 ns/op | — | — | `RwLock` 18.48 ns/op | `RwLock` 18.20 ns/op |
-| `SpinCell` | `read/write matrix` · 2 workers, reads only, 1 cells, 8 B payload | 39.48 ns/op | [slower] | `RwLock` 63.09 ns/op | — | — | `RwLock` 63.19 ns/op | `RwLock` 38.29 ns/op |
-| `SpinCell` | `read/write matrix` · 4 workers, reads only, 1 cells, 8 B payload | 51.56 ns/op | [slower] | `RwLock` 74.58 ns/op | — | — | `RwLock` 73.13 ns/op | `RwLock` 44.62 ns/op |
-| `SpinCell` | `read/write matrix` · 8 workers, reads only, 1 cells, 8 B payload | 66.72 ns/op | [slower] | `RwLock` 91.74 ns/op | — | — | `RwLock` 95.98 ns/op | `RwLock` 52.65 ns/op |
-| `SpinCell` | `read/write matrix` · 16 workers, reads only, 1 cells, 8 B payload | 79.34 ns/op | [slower] | `RwLock` 96.87 ns/op | — | — | `RwLock` 105.49 ns/op | `RwLock` 53.81 ns/op |
-| `SpinCell` | `read/write matrix` · 2 workers, 1 write per 8 operations, 1 cells, 8 B payload | 20.84 ns/op | [faster] | `RwLock` 35.23 ns/op | — | — | `RwLock` 24.36 ns/op | `RwLock` 23.20 ns/op |
-| `SpinCell` | `read/write matrix` · 4 workers, 1 write per 8 operations, 1 cells, 8 B payload | 43.60 ns/op | [faster] | `RwLock` 132.56 ns/op | — | — | `RwLock` 113.83 ns/op | `RwLock` 110.55 ns/op |
-| `SpinCell` | `read/write matrix` · 8 workers, 1 write per 2 operations, 1 cells, 8 B payload | 18.70 ns/op | [faster] | `RwLock` 168.97 ns/op | — | — | `RwLock` 320.79 ns/op | `RwLock` 235.04 ns/op |
-| `SpinCell` | `read/write matrix` · 8 workers, writes only, 1 cells, 8 B payload | 20.57 ns/op | [faster] | `RwLock` 157.10 ns/op | — | — | `RwLock` 542.04 ns/op | `RwLock` 266.91 ns/op |
-| `SpinCell` | `read/write matrix` · 32 workers, 1 write per 8 operations, 1 cells, 8 B payload | 100.32 ns/op | [faster] | `RwLock` 127.88 ns/op | — | — | `RwLock` 174.99 ns/op | `RwLock` 802.33 ns/op |
-| `SpinCell` | `read/write matrix` · 1 workers, reads only, 4096 cells, 8 B payload | 13.29 ns/op | [slower] | `RwLock` 12.36 ns/op | — | — | `RwLock` 12.03 ns/op | `RwLock` 11.41 ns/op |
-| `SpinCell` | `read/write matrix` · 4 workers, 1 write per 8 operations, 4096 cells, 8 B payload | 8.25 ns/op | [slower] | `RwLock` 8.58 ns/op | — | — | `RwLock` 9.80 ns/op | `RwLock` 6.86 ns/op |
-| `SpinCell` | `read/write matrix` · 1 workers, reads only, 1 cells, 4096 B payload | 49.24 ns/op | [faster] | `RwLock` 64.77 ns/op | — | — | `RwLock` 67.82 ns/op | `RwLock` 54.10 ns/op |
-| `SpinCell` | `read/write matrix` · 4 workers, reads only, 1 cells, 4096 B payload | 51.83 ns/op | [slower] | `RwLock` 61.49 ns/op | — | — | `RwLock` 69.52 ns/op | `RwLock` 49.49 ns/op |
-| `SpinCell` | `read/write matrix` · 4 workers, 1 write per 8 operations, 1 cells, 4096 B payload | 79.60 ns/op | [faster] | `RwLock` 181.80 ns/op | — | — | `RwLock` 173.55 ns/op | `RwLock` 131.90 ns/op |
-| `SpinCell` | `read/write matrix` · 8 workers, 1 write per 2 operations, 1 cells, 4096 B payload | 127.96 ns/op | [faster] | `RwLock` 285.19 ns/op | — | — | `RwLock` 514.61 ns/op | `RwLock` 368.80 ns/op |
-| `WatchGuardMut` | `downcast` · acquire, downcast Box&lt;dyn Any> to usize, release | 16.53 ns/op | — | — | — | — | — | — |
-| `WatchGuardMut` | `downcast only` · matching payload in a preacquired writer | 7.42 ns/op | — | — | — | — | — | — |
+| `AtomicBuffer` | `empty queue` · 4+4 split transfer, capacity 4096 | 0.11 retries/item | — | — | `ArrayQueue` 0.00 retries/item | — | — | — |
+| `AtomicBuffer` | `push_box + pop_box` · 4 threads, Box round trip, 256-slot capacity | 168.88 ns/pair | [slower] | — | `ArrayQueue` 110.54 ns/pair | — | — | — |
+| `AtomicCell` | `new` · usize, construct and drop a cloneable handle | 43.81 ns/op | [faster] | `Arc<Mutex>` 49.12 ns/op | `Arc<Crossbeam AtomicCell>` 50.71 ns/op | — | — | — |
+| `AtomicCell` | `get` · usize | 11.75 ns/op | [faster] | `Mutex` 13.68 ns/op | — | — | — | — |
+| `AtomicCell` | `get_mut` · usize | 10.32 ns/op | [faster] | `Mutex` 13.56 ns/op | — | — | — | — |
+| `AtomicCell` | `into_inner` · usize, sole owner | 13.67 ns/op | [faster] | `Arc<Mutex>` 31.25 ns/op | `Arc<Crossbeam AtomicCell>` 22.27 ns/op | — | — | — |
+| `AtomicCell` | `swap` · usize | 6.68 ns/op | [slower] | — | `AtomicCell` 6.44 ns/op | — | — | — |
+| `AtomicCell` | `store` · usize | 6.37 ns/op | [slower] | — | `AtomicCell` 0.31 ns/op | — | — | — |
+| `AtomicCell` | `compare_exchange` · usize | 6.32 ns/op | [faster] | — | `AtomicCell` 6.55 ns/op | — | — | — |
+| `AtomicCell` | `compare_exchange` · usize, mismatch and drop returned guard | 10.51 ns/op | [faster] | `Mutex` 11.20 ns/op | — | — | — | — |
+| `AtomicCell` | `Clone::clone` · clone and drop nonfinal handle | 9.57 ns/op | — | `Arc<Mutex>` 9.57 ns/op | — | — | — | — |
+| `AtomicCell` | `Drop::drop` · last handle, usize | 17.97 ns/op | [faster] | `Arc<Mutex>` 32.42 ns/op | — | — | — | — |
+| `AtomicCell` | `swap` · 4 writers, one shared usize | 9.03 ns/op | [faster] | `Mutex` 45.88 ns/op | `AtomicCell` 19.92 ns/op | — | — | — |
+| `AtomicHashMap` | `new` · empty cloneable map with 64 shards, construct and drop | 46.09 ns/op | [faster] | — | — | `Arc<DashMap>` 175.00 ns/op | — | — |
+| `AtomicHashMap` | `with_capacity + insert` · construct with a 256-entry hint, insert 256 pairs, and drop | 2930.86 ns/op | [faster] | `Arc<std RwLock<HashMap>>` 5070.31 ns/op | — | `Arc<DashMap>` 10162.50 ns/op | — | — |
+| `AtomicHashMap` | `with_shard_amount` · 16 shards, construct and drop | 54.30 ns/op | [faster] | — | — | `Arc<DashMap>` 121.88 ns/op | — | — |
+| `AtomicHashMap` | `insert` · replace existing value | 10.07 ns/op | [faster] | `RwLock<HashMap>` 21.26 ns/op | — | `(64 shards)` 22.14 ns/op | — | — |
+| `AtomicHashMap` | `get` · guarded copy for an existing key | 15.59 ns/op | [faster] | `RwLock<HashMap>` 22.46 ns/op | — | `(64 shards)` 20.91 ns/op | — | — |
+| `AtomicHashMap` | `get_mut` · guarded write for an existing key | 12.28 ns/op | [faster] | `RwLock<HashMap>` 19.24 ns/op | — | `(64 shards)` 20.42 ns/op | — | — |
+| `AtomicHashMap` | `contains_key` · existing key | 6.92 ns/op | [faster] | `RwLock<HashMap>` 22.46 ns/op | — | `(64 shards)` 20.94 ns/op | — | — |
+| `AtomicHashMap` | `len` · 256 entries | 0.52 ns/op | [faster] | `RwLock<HashMap>` 11.76 ns/op | — | `(64 shards)` 540.76 ns/op | — | — |
+| `AtomicHashMap` | `is_empty` · 256 entries | 0.57 ns/op | [faster] | `RwLock<HashMap>` 12.82 ns/op | — | `(64 shards)` 584.60 ns/op | — | — |
+| `AtomicHashMap` | `capacity` · query the configured bucket capacity | 0.47 ns/op | — | — | — | — | — | — |
+| `AtomicHashMap` | `remove` · remove an existing key and return value | 9.77 ns/op | [faster] | `RwLock<HashMap>` 33.98 ns/op | — | `(64 shards)` 45.70 ns/op | — | — |
+| `AtomicHashMap` | `insert` · insert 256 new key/value pairs | 12.50 ns/op | [faster] | `RwLock<HashMap>` 51.17 ns/op | — | `(64 shards)` 49.22 ns/op | — | — |
+| `AtomicHashMap` | `clear` · clear 256 key/value pairs | 8.59 ns/op | [faster] | `RwLock<HashMap>` 24.61 ns/op | — | `(64 shards)` 2658.98 ns/op | — | — |
+| `AtomicHashMap` | `clear` · clear one key/value pair | 7.81 ns/op | [faster] | `RwLock<HashMap>` 12.89 ns/op | — | `(64 shards)` 766.80 ns/op | — | — |
+| `AtomicHashMap` | `clear` · clear one key/value pair, 4,096-entry capacity hint | 84.38 ns/op | [faster] | `RwLock<HashMap>` 142.19 ns/op | — | `(64 shards)` 673.44 ns/op | — | — |
+| `AtomicHashMap` | `clear` · clear one key/value pair, 65,536-entry capacity hint | 125.00 ns/op | [faster] | `RwLock<HashMap>` 3500.00 ns/op | — | `(64 shards)` 775.00 ns/op | — | — |
+| `AtomicHashMap` | `clear + insert` · clear and refill 256 key/value pairs | 2254.69 ns/op | [faster] | `RwLock<HashMap>` 3915.63 ns/op | — | `(64 shards)` 7245.31 ns/op | — | — |
+| `AtomicHashMap` | `as_vec` · collect 256 key/value pairs (order unspecified) | 104.30 ns/op | [faster] | `RwLock<HashMap>` 319.92 ns/op | — | `(64 shards)` 6984.38 ns/op | — | — |
+| `AtomicHashMap` | `hasher` · hash a key with the same builder under a read guard | 15.78 ns/op | [faster] | `RwLock<HashMap>` 19.35 ns/op | — | — | — | — |
+| `AtomicHashMap` | `Drop::drop` · last handle with 256 entries | 64.06 ns/op | [faster] | — | — | `Arc<DashMap>` 1473.83 ns/op | — | — |
+| `AtomicHashMap` | `Drop::drop` · last handle with one entry, 4,096-entry capacity hint | 217.19 ns/op | [faster] | — | — | `Arc<DashMap>` 2987.50 ns/op | — | — |
+| `AtomicHashMap` | `get` · miss in a reserved map with 16 keys and a 4,096-entry capacity hint | 15.05 ns/op | [faster] | `RwLock<HashMap>` 20.96 ns/op | — | `(64 shards)` 17.81 ns/op | — | — |
+| `AtomicHashMap` | `get + insert` · 4 threads, 50% lookup and 50% replace, 256 keys | 20.83 ns/op | [faster] | `RwLock<HashMap>` 90.11 ns/op | — | `(64 shards)` 21.49 ns/op | — | — |
+| `AtomicVec` | `new` · construct and drop a cloneable empty FIFO | 36.33 ns/op | [faster] | `Arc<Mutex<VecDeque>>` 40.62 ns/op | `Arc<Crossbeam SegQueue>` 45.70 ns/op | — | — | — |
+| `AtomicVec` | `with_capacity` · hint of 256 elements, construct and drop | 292.19 ns/op | — | — | — | — | — | — |
+| `AtomicVec` | `with_capacity` · hint of 2,048 elements, construct and drop | 287.89 ns/op | — | — | — | — | — | — |
+| `AtomicVec` | `with_capacity` · hint of 2,048 16 KiB elements, construct and drop | 426559.38 ns/op | — | — | — | — | — | — |
+| `AtomicVec` | `with_capacity + push_batch` · reserve and fill 256 16 KiB elements, then drop | 209881.25 ns/op | [faster] | `Arc<Mutex<VecDeque>>` 893543.75 ns/op | — | — | — | — |
+| `AtomicVec` | `init_with` · initialize 256 usize values and drop | 175.78 ns/op | [faster] | `Arc<Mutex<VecDeque>>` 207.42 ns/op | — | — | — | — |
+| `AtomicVec` | `push` · append a new value after 30 queued values | 8.20 ns/op | [faster] | `Mutex<VecDeque>` 83.20 ns/op | `SegQueue` 44.53 ns/op | — | — | — |
+| `AtomicVec` | `push_batch` · append 64 individually published values to an empty FIFO | 737.50 ns/op | [faster] | `Mutex<VecDeque>` 1033.98 ns/op | — | — | — | — |
+| `AtomicVec` | `pop` · empty FIFO | 0.81 ns/op | [faster] | `Mutex<VecDeque>` 13.01 ns/op | `SegQueue` 7.32 ns/op | — | — | — |
+| `AtomicVec` | `pop` · remove oldest value from a prefilled FIFO | 7.03 ns/op | [faster] | `Mutex<VecDeque>` 11.33 ns/op | `SegQueue` 19.92 ns/op | — | — | — |
+| `AtomicVec` | `pop + push` · rotate a FIFO with 8 queued values | 14.90 ns/pair | [faster] | `Mutex<VecDeque>` 21.75 ns/pair | `SegQueue` 30.24 ns/pair | — | — | — |
+| `AtomicVec` | `pop_batch` · return 8 oldest values in a Vec | 45.31 ns/op | [faster] | `Mutex<VecDeque>` 58.59 ns/op | — | — | — | — |
+| `AtomicVec` | `pop_batch` · return 64 oldest values in a Vec | 60.94 ns/op | [faster] | `Mutex<VecDeque>` 135.16 ns/op | — | — | — | — |
+| `AtomicVec` | `pop_batch` · request 512 values from a FIFO with 256 values | 32.03 ns/op | [faster] | `Mutex<VecDeque>` 376.17 ns/op | — | — | — | — |
+| `AtomicVec` | `as_vec` · consume all 256 queued values into a Vec | 46.09 ns/op | [faster] | `Mutex<VecDeque>` 380.08 ns/op | — | — | — | — |
+| `AtomicVec` | `drain` · consume all 4,096 queued values into a Vec | 131.25 ns/op | [faster] | `Mutex<VecDeque>` 6250.00 ns/op | `SegQueue` 65393.75 ns/op | — | — | — |
+| `AtomicVec` | `reset_with` · replace 256 values with new values | 168.75 ns/op | [slower] | `Mutex<VecDeque>` 150.39 ns/op | — | — | — | — |
+| `AtomicVec` | `len` · 256 elements | 0.60 ns/op | [faster] | `Mutex<VecDeque>` 11.14 ns/op | — | — | — | — |
+| `AtomicVec` | `capacity` · 256 elements, block-based capacity | 2.12 ns/op | — | — | — | — | — | — |
+| `AtomicVec` | `get` · copy a value by index | 6.35 ns/op | [faster] | `Mutex<VecDeque>` 10.85 ns/op | — | — | — | — |
+| `AtomicVec` | `swap` · exchange first and last positions | 8.99 ns/op | [faster] | `Mutex<VecDeque>` 12.37 ns/op | — | — | — | — |
+| `AtomicVec` | `remove` · remove middle element | 23.83 ns/op | [faster] | `Mutex<VecDeque>` 25.78 ns/op | — | — | — | — |
+| `AtomicVec` | `reverse` · reverse all 256 elements | 35.16 ns/op | [faster] | `Mutex<VecDeque>` 37.50 ns/op | — | — | — | — |
+| `AtomicVec` | `index_of` · search for an element | 46.15 ns/op | [faster] | `Mutex<VecDeque>` 52.86 ns/op | — | — | — | — |
+| `AtomicVec` | `find` · search and copy an element | 66.08 ns/op | [faster] | `Mutex<VecDeque>` 67.56 ns/op | — | — | — | — |
+| `AtomicVec` | `for_each` · read all 256 elements | 49.22 ns/op | [faster] | `Mutex<VecDeque>` 85.16 ns/op | — | — | — | — |
+| `AtomicVec` | `fold` · sum all 256 elements | 41.41 ns/op | [faster] | `Mutex<VecDeque>` 42.97 ns/op | — | — | — | — |
+| `AtomicVec` | `pop` · consume from one warm prefilled FIFO | 6.64 ns/op | [faster] | `Mutex<VecDeque>` 14.84 ns/op | `SegQueue` 14.06 ns/op | — | — | — |
+| `AtomicVec` | `pop_batch` · empty FIFO, request 4,096 values | 1.56 ns/op | [faster] | `Mutex<VecDeque>` 15.62 ns/op | — | — | — | — |
+| `AtomicVec` | `push` / `pop` · FIFO matrix, 1 workers, 8 B payload | 14.84 ns/pair | [faster] | `Mutex<VecDeque>` 21.48 ns/pair | `SegQueue` 27.41 ns/pair | — | — | — |
+| `AtomicVec` | `push` / `pop` · FIFO matrix, 1 workers, 8 B payload (p99) | 0.03 µs/pair | [faster] | `Mutex<VecDeque>` 0.04 µs/pair | `SegQueue` 0.09 µs/pair | — | — | — |
+| `AtomicVec` | `push` / `pop` · FIFO matrix, 1 workers, 4096 B payload | 214.65 ns/pair | [faster] | `Mutex<VecDeque>` 215.43 ns/pair | `SegQueue` 333.40 ns/pair | — | — | — |
+| `AtomicVec` | `push` / `pop` · FIFO matrix, 1 workers, 4096 B payload (p99) | 4.52 µs/pair | [slower] | `Mutex<VecDeque>` 4.12 µs/pair | `SegQueue` 13.45 µs/pair | — | — | — |
+| `AtomicVec` | `push` / `pop` · FIFO matrix, 2 workers, 8 B payload | 13.07 ns/pair | [faster] | `Mutex<VecDeque>` 132.31 ns/pair | `SegQueue` 32.30 ns/pair | — | — | — |
+| `AtomicVec` | `push` / `pop` · FIFO matrix, 2 workers, 8 B payload (p99) | 0.04 µs/pair | [faster] | `Mutex<VecDeque>` 3.78 µs/pair | `SegQueue` 0.12 µs/pair | — | — | — |
+| `AtomicVec` | `push` / `pop` · FIFO matrix, 4 workers, 8 B payload | 23.68 ns/pair | [faster] | `Mutex<VecDeque>` 256.31 ns/pair | `SegQueue` 50.57 ns/pair | — | — | — |
+| `AtomicVec` | `push` / `pop` · FIFO matrix, 4 workers, 8 B payload (p99) | 0.19 µs/pair | [faster] | `Mutex<VecDeque>` 18.98 µs/pair | `SegQueue` 0.25 µs/pair | — | — | — |
+| `AtomicVec` | `push` / `pop` · FIFO matrix, 4 workers, 4096 B payload | 314.99 ns/pair | [faster] | `Mutex<VecDeque>` 849.76 ns/pair | `SegQueue` 569.29 ns/pair | — | — | — |
+| `AtomicVec` | `push` / `pop` · FIFO matrix, 4 workers, 4096 B payload (p99) | 9.52 µs/pair | [faster] | `Mutex<VecDeque>` 18.32 µs/pair | `SegQueue` 22.29 µs/pair | — | — | — |
+| `AtomicVec` | `push` / `pop` · FIFO matrix, 8 workers, 8 B payload | 21.74 ns/pair | [faster] | `Mutex<VecDeque>` 210.45 ns/pair | `SegQueue` 41.02 ns/pair | — | — | — |
+| `AtomicVec` | `push` / `pop` · FIFO matrix, 8 workers, 8 B payload (p99) | 0.21 µs/pair | [faster] | `Mutex<VecDeque>` 40.53 µs/pair | `SegQueue` 0.23 µs/pair | — | — | — |
+| `AtomicVec` | `push` / `pop` · FIFO matrix, 16 workers, 8 B payload | 27.07 ns/pair | [faster] | `Mutex<VecDeque>` 190.53 ns/pair | `SegQueue` 53.31 ns/pair | — | — | — |
+| `AtomicVec` | `push` / `pop` · FIFO matrix, 16 workers, 8 B payload (p99) | 0.28 µs/pair | [faster] | `Mutex<VecDeque>` 61.13 µs/pair | `SegQueue` 0.29 µs/pair | — | — | — |
+| `AtomicVec` | `push` / `pop` · FIFO matrix, 16 workers, 4096 B payload | 316.33 ns/pair | [faster] | `Mutex<VecDeque>` 1017.19 ns/pair | `SegQueue` 715.43 ns/pair | — | — | — |
+| `AtomicVec` | `push` / `pop` · FIFO matrix, 16 workers, 4096 B payload (p99) | 22.57 µs/pair | [faster] | `Mutex<VecDeque>` 95.59 µs/pair | `SegQueue` 31.41 µs/pair | — | — | — |
+| `AtomicVec` | `push` / `pop` · FIFO matrix, 32 workers, 8 B payload | 35.56 ns/pair | [faster] | `Mutex<VecDeque>` 189.10 ns/pair | `SegQueue` 56.64 ns/pair | — | — | — |
+| `AtomicVec` | `push` / `pop` · FIFO matrix, 32 workers, 8 B payload (p99) | 0.35 µs/pair | [faster] | `Mutex<VecDeque>` 70.36 µs/pair | `SegQueue` 0.38 µs/pair | — | — | — |
+| `AtomicVec` | `push` / `pop` · FIFO matrix, 32 workers, 4096 B payload | 308.36 ns/pair | [faster] | `Mutex<VecDeque>` 993.49 ns/pair | `SegQueue` 670.95 ns/pair | — | — | — |
+| `AtomicVec` | `push` / `pop` · FIFO matrix, 32 workers, 4096 B payload (p99) | 27.24 µs/pair | [faster] | `Mutex<VecDeque>` 120.92 µs/pair | `SegQueue` 103.49 µs/pair | — | — | — |
+| `AtomicVec` | `FromIterator::from_iter` · collect 256 values and drop | 116.02 ns/op | [faster] | `Arc<Mutex<VecDeque>>` 151.95 ns/op | — | — | — | — |
+| `AtomicVec` | `FromIterator::from_iter` · collect 256 filtered values with unknown length and drop | 619.92 ns/op | [faster] | `Arc<Mutex<VecDeque>>` 665.62 ns/op | — | — | — | — |
+| `AtomicVec` | `Drop::drop` · last handle with 256 queued values | 33.20 ns/op | [faster] | `Arc<Mutex<VecDeque>>` 35.55 ns/op | — | — | — | — |
+| `AtomicVec` | `push` · 1 writer, 1.2M appends from empty | 8.54 ns/push | [faster] | `Mutex<Vec>` 14.80 ns/push | `SegQueue` 13.69 ns/push | — | — | — |
+| `AtomicVec` | `push` · 4 writers, 1.2M appends from empty | 13.13 ns/push | [faster] | `Mutex<Vec>` 95.99 ns/push | `SegQueue` 15.53 ns/push | — | — | — |
+| `AtomicVec` | `push` · 12 writers, 1.2M appends from empty | 16.45 ns/push | [faster] | `Mutex<Vec>` 97.81 ns/push | `SegQueue` 23.12 ns/push | — | — | — |
+| `AtomicVec` | `push` · 4 writers, 1.2M byte appends from empty | 13.16 ns/push | [faster] | `Mutex<Vec>` 93.77 ns/push | `SegQueue` 14.58 ns/push | — | — | — |
+| `AtomicVec` | `push + pop` · 4 threads, shared FIFO round trip | 16.92 ns/pair | [faster] | `Mutex<VecDeque>` 110.54 ns/pair | `SegQueue` 38.30 ns/pair | — | — | — |
+| `AtomicVec` | `pop_batch` · 4 consumers, remove batches of 64 values from a prefilled FIFO | 136.23 ns/batch | [faster] | `Mutex<VecDeque>` 348.83 ns/batch | — | — | — | — |
+| `AtomicVec` | `push` · 1 writer, 1.2M appends from empty (p99) | 0.03 µs/push | [faster] | `Mutex<Vec>` 0.04 µs/push | `SegQueue` 0.09 µs/push | — | — | — |
+| `AtomicVec` | `push` · 4 writers, 1.2M appends from empty (p99) | 0.05 µs/push | [faster] | `Mutex<Vec>` 8.64 µs/push | `SegQueue` 0.10 µs/push | — | — | — |
+| `AtomicVec` | `push` · 12 writers, 1.2M appends from empty (p99) | 0.10 µs/push | [faster] | `Mutex<Vec>` 34.97 µs/push | `SegQueue` 0.17 µs/push | — | — | — |
+| `Barrier` | `new` / `Default::default` · default one-shot barrier, construct and drop | 45.32 ns/op | — | — | — | — | — | — |
+| `Barrier` | `with_capacity` · four participants per phase, construct and drop | 44.94 ns/op | [slower] | `Arc<std Barrier>` 44.86 ns/op | — | — | — | — |
+| `Barrier` | `wait` · one participant, repeated phases | 6.94 ns/op | [faster] | `Barrier` 24.77 ns/op | — | — | — | — |
+| `Barrier` | `release` · advance a phase with no waiters | 9.53 ns/op | — | — | — | — | — | — |
+| `Barrier` | `wait` · 2 participants, 4,000 phases | 32.50 ns/phase | [faster] | `Barrier` 96.65 ns/phase | — | — | — | — |
+| `Barrier` | `wait` · 4 participants, 4,000 phases | 205.10 ns/phase | [faster] | `Barrier` 782.70 ns/phase | — | — | — | — |
+| `Barrier` | `wait` · 8 participants, 4,000 phases | 707.23 ns/phase | [faster] | `Barrier` 8372.12 ns/phase | — | — | — | — |
+| `Mpmc` | `new` · unbounded channel, construct and drop | 41.02 ns/op | [faster] | — | `channel` 82.81 ns/op | — | — | — |
+| `Mpmc` | `bounded` · 256-slot channel, construct and drop | 41.41 ns/op | [faster] | — | `channel` 188.28 ns/op | — | — | — |
+| `Mpmc` | `bounded` · one-slot channel, construct and drop | 41.80 ns/op | [faster] | — | `channel` 145.31 ns/op | — | — | — |
+| `Mpmc` | `send + try_recv` · unbounded channel, first value | 26.17 ns/op | [faster] | — | `channel` 78.52 ns/op | — | — | — |
+| `Mpmc` | `send + try_recv` · one-slot channel, first value | 16.41 ns/op | [faster] | — | `channel` 19.53 ns/op | — | — | — |
+| `Mpmc` | `send` · unbounded channel, 100,000 successful sends | 10.59 ns/op | [faster] | — | `try_send` 17.67 ns/op | — | — | — |
+| `Mpmc` | `send` · bounded channel full, return unsent value | 2.70 ns/op | [faster] | — | `try_send` 7.41 ns/op | — | — | — |
+| `Mpmc` | `try_recv` · queued value | 13.28 ns/op | [faster] | — | `channel` 22.66 ns/op | — | — | — |
+| `Mpmc` | `try_recv` · empty open channel | 2.44 ns/op | [faster] | — | `channel` 9.51 ns/op | — | — | — |
+| `Mpmc` | `try_recv` · empty after close and drain | 2.51 ns/op | [faster] | — | `channel` 11.17 ns/op | — | — | — |
+| `Mpmc` | `recv` · queued value, no blocking | 14.84 ns/op | [faster] | — | `channel` 24.22 ns/op | — | — | — |
+| `Mpmc` | `close` · close empty channel without waiters | 13.28 ns/op | — | — | — | — | — | — |
+| `Mpmc` | `close` · close a previously used, drained unbounded channel without waiters | 13.28 ns/op | — | — | — | — | — | — |
+| `Mpmc` | `Clone::clone` · clone and drop a live bidirectional handle | 10.84 ns/op | [faster] | — | `sender + receiver` 22.45 ns/op | — | — | — |
+| `Mpmc` | `Drop::drop` · last handle to an empty unbounded channel | 23.83 ns/op | [faster] | — | `sender + receiver` 67.58 ns/op | — | — | — |
+| `Mpmc` | `send + try_recv` · unbounded channel, first 4 KiB message | 381.25 ns/op | [faster] | — | `channel` 3737.50 ns/op | — | — | — |
+| `Mpmc` | `send + recv` · one producer and one consumer, unbounded | 12.78 ns/message | [faster] | — | `channel` 23.29 ns/message | — | — | — |
+| `Mpmc` | `send + recv` · one producer and one consumer, one-slot channel | 55.22 ns/message | [faster] | — | `channel` 64.84 ns/message | — | — | — |
+| `Mpmc` | `send + recv` · two producers and two consumers, unbounded | 14.19 ns/message | [faster] | — | `channel` 25.71 ns/message | — | — | — |
+| `RwLock` | `new` · usize, construct and drop | 36.70 ns/op | [faster] | `Arc<std RwLock>` 41.80 ns/op | — | — | `Arc<parking_lot RwLock>` 41.74 ns/op | — |
+| `RwLock` | `lock_exclusive` · uncontended write | 10.46 ns/op | [faster] | `RwLock` 13.27 ns/op | — | — | `RwLock` 11.79 ns/op | — |
+| `RwLock` | `try_lock` · successful write acquisition | 9.41 ns/op | [faster] | `RwLock` 14.10 ns/op | — | — | `RwLock` 12.51 ns/op | — |
+| `RwLock` | `lock_shared` · uncontended read | 9.36 ns/op | [faster] | `RwLock` 12.81 ns/op | — | — | `RwLock` 13.44 ns/op | — |
+| `RwLock` | `try_lock_shared` · successful read acquisition | 9.58 ns/op | [faster] | `RwLock` 12.89 ns/op | — | — | `RwLock` 13.78 ns/op | — |
+| `RwLock` | `Drop::drop` · last handle, usize | 15.62 ns/op | [faster] | `Arc<std RwLock>` 20.31 ns/op | — | — | — | — |
+| `RwLock` | `lock_shared + lock_exclusive` · 3 readers and 1 writer, shared usize | 38.93 ns/op | [faster] | `RwLock` 75.40 ns/op | — | — | `RwLock` 61.90 ns/op | — |
+| `RwLock` | `lock_shared` · 4 readers, one shared usize | 44.27 ns/op | [faster] | `RwLock` 60.85 ns/op | — | — | `RwLock` 56.33 ns/op | — |
+| `SCondVar` | `new` · construct and drop | 0.24 ns/op | — | `Condvar` 0.24 ns/op | — | — | `Condvar` 0.24 ns/op | — |
+| `SCondVar` | `wait_until` · predicate already true | 23.60 ns/op | — | — | — | — | — | — |
+| `SCondVar` | `wait_for_waiters` · zero timeout, no waiters | 48.39 ns/op | — | — | — | — | — | — |
+| `SCondVar` | `notify_one` · no waiters | 0.30 ns/op | [faster] | `Condvar` 10.29 ns/op | — | — | `Condvar` 0.33 ns/op | — |
+| `SpinCell` | `new` · usize, construct and drop | 0.68 ns/op | [slower] | — | — | — | — | `RwLock` 0.46 ns/op |
+| `SpinCell` | `unlock_exclusive` · release preacquired writer | 0.39 ns/op | [faster] | — | — | — | — | `RwLock` 4.69 ns/op |
+| `SpinCell` | `unlock_shared` · release preacquired reader | 4.69 ns/op | — | — | — | — | — | `RwLock` 4.69 ns/op |
+| `SpinCell` | `unlock_all_shared` · release four preacquired readers | 4.69 ns/op | [faster] | — | — | — | — | `RwLock` 19.14 ns/op |
+| `SpinCell` | `lock_shared + lock_exclusive` · 3 readers and 1 writer, shared usize | 27.28 ns/op | [faster] | — | — | — | — | `RwLock` 57.36 ns/op |
+| `SpinCell` | `read/write matrix` · 1 workers, reads only, 1 cells, 8 B payload | 15.54 ns/op | [slower] | `RwLock` 16.04 ns/op | — | — | `RwLock` 17.89 ns/op | `RwLock` 11.89 ns/op |
+| `SpinCell` | `read/write matrix` · 1 workers, writes only, 1 cells, 8 B payload | 8.50 ns/op | [faster] | `RwLock` 14.68 ns/op | — | — | `RwLock` 12.85 ns/op | `RwLock` 13.03 ns/op |
+| `SpinCell` | `read/write matrix` · 2 workers, reads only, 1 cells, 8 B payload | 30.99 ns/op | [faster] | `RwLock` 48.76 ns/op | — | — | `RwLock` 48.30 ns/op | `RwLock` 38.07 ns/op |
+| `SpinCell` | `read/write matrix` · 4 workers, reads only, 1 cells, 8 B payload | 39.87 ns/op | [slower] | `RwLock` 56.69 ns/op | — | — | `RwLock` 55.56 ns/op | `RwLock` 38.17 ns/op |
+| `SpinCell` | `read/write matrix` · 8 workers, reads only, 1 cells, 8 B payload | 47.11 ns/op | [slower] | `RwLock` 60.99 ns/op | — | — | `RwLock` 68.53 ns/op | `RwLock` 37.33 ns/op |
+| `SpinCell` | `read/write matrix` · 16 workers, reads only, 1 cells, 8 B payload | 52.26 ns/op | [slower] | `RwLock` 71.44 ns/op | — | — | `RwLock` 74.92 ns/op | `RwLock` 35.92 ns/op |
+| `SpinCell` | `read/write matrix` · 2 workers, 1 write per 8 operations, 1 cells, 8 B payload | 18.95 ns/op | [faster] | `RwLock` 61.94 ns/op | — | — | `RwLock` 31.81 ns/op | `RwLock` 34.04 ns/op |
+| `SpinCell` | `read/write matrix` · 4 workers, 1 write per 8 operations, 1 cells, 8 B payload | 28.76 ns/op | [faster] | `RwLock` 103.77 ns/op | — | — | `RwLock` 77.72 ns/op | `RwLock` 82.96 ns/op |
+| `SpinCell` | `read/write matrix` · 8 workers, 1 write per 2 operations, 1 cells, 8 B payload | 15.33 ns/op | [faster] | `RwLock` 154.29 ns/op | — | — | `RwLock` 262.58 ns/op | `RwLock` 223.17 ns/op |
+| `SpinCell` | `read/write matrix` · 8 workers, writes only, 1 cells, 8 B payload | 14.13 ns/op | [faster] | `RwLock` 117.09 ns/op | — | — | `RwLock` 423.71 ns/op | `RwLock` 216.53 ns/op |
+| `SpinCell` | `read/write matrix` · 32 workers, 1 write per 8 operations, 1 cells, 8 B payload | 67.98 ns/op | [faster] | `RwLock` 126.66 ns/op | — | — | `RwLock` 158.46 ns/op | `RwLock` 628.14 ns/op |
+| `SpinCell` | `read/write matrix` · 1 workers, reads only, 4096 cells, 8 B payload | 17.09 ns/op | [slower] | `RwLock` 16.98 ns/op | — | — | `RwLock` 18.65 ns/op | `RwLock` 15.39 ns/op |
+| `SpinCell` | `read/write matrix` · 4 workers, 1 write per 8 operations, 4096 cells, 8 B payload | 8.38 ns/op | [faster] | `RwLock` 10.19 ns/op | — | — | `RwLock` 8.97 ns/op | `RwLock` 10.75 ns/op |
+| `SpinCell` | `read/write matrix` · 1 workers, reads only, 1 cells, 4096 B payload | 70.80 ns/op | [faster] | `RwLock` 80.24 ns/op | — | — | `RwLock` 89.77 ns/op | `RwLock` 90.90 ns/op |
+| `SpinCell` | `read/write matrix` · 4 workers, reads only, 1 cells, 4096 B payload | 63.21 ns/op | [slower] | `RwLock` 84.94 ns/op | — | — | `RwLock` 85.57 ns/op | `RwLock` 63.17 ns/op |
+| `SpinCell` | `read/write matrix` · 4 workers, 1 write per 8 operations, 1 cells, 4096 B payload | 92.16 ns/op | [faster] | `RwLock` 196.31 ns/op | — | — | `RwLock` 183.89 ns/op | `RwLock` 148.99 ns/op |
+| `SpinCell` | `read/write matrix` · 8 workers, 1 write per 2 operations, 1 cells, 4096 B payload | 128.42 ns/op | [faster] | `RwLock` 312.51 ns/op | — | — | `RwLock` 558.66 ns/op | `RwLock` 416.89 ns/op |
+| `WatchGuardMut` | `downcast` · acquire, downcast Box&lt;dyn Any> to usize, release | 11.76 ns/op | — | — | — | — | — | — |
+| `WatchGuardMut` | `downcast only` · matching payload in a preacquired writer | 7.81 ns/op | — | — | — | — | — | — |
 | `WatchGuardMut` | `downcast only` · mismatched payload in a preacquired writer | 7.42 ns/op | — | — | — | — | — | — |
-| `WatchGuardMut` | `release only` · 256 preacquired RwLock writers, guard buffer retained | 5.08 ns/op | [faster] | `RwLock` 5.47 ns/op | — | — | `RwLock` 5.47 ns/op | — |
-| `WatchGuardMut` | `release only` · 256 preacquired AtomicCell writers, guard buffer retained | 5.47 ns/op | — | `Mutex` 7.03 ns/op | — | — | `Mutex` 5.47 ns/op | — |
-| `WatchGuardMut` | `release only` · 4096 preacquired RwLock writers, guard buffer retained | 5.30 ns/op | [faster] | `RwLock` 5.47 ns/op | — | — | `RwLock` 5.49 ns/op | — |
-| `WatchGuardMut` | `release only` · 4096 preacquired AtomicCell writers, guard buffer retained | 5.27 ns/op | [slower] | `Mutex` 5.00 ns/op | — | — | `Mutex` 5.49 ns/op | — |
-| `WatchGuardMut` | `RwLock handoff` · 4 workers, contended write handoff on one lock (p99) | 0.05 µs/op | [faster] | `RwLock` 8.37 µs/op | — | — | `RwLock` 6.39 µs/op | — |
-| `WatchGuardMut` | `AtomicCell handoff` · 4 workers, contended write handoff on one lock (p99) | 0.17 µs/op | [faster] | `Mutex` 9.31 µs/op | — | — | `Mutex` 7.53 µs/op | — |
-| `WatchGuardMut` | `RwLock handoff` · 32 workers, contended write handoff on one lock (p99) | 0.11 µs/op | [faster] | `RwLock` 48.09 µs/op | — | — | `RwLock` 75.44 µs/op | — |
-| `WatchGuardMut` | `AtomicCell handoff` · 32 workers, contended write handoff on one lock (p99) | 1.61 µs/op | [faster] | `Mutex` 45.17 µs/op | — | — | `Mutex` 60.92 µs/op | — |
-| `WatchGuardMut` | `RwLock write matrix` · 1 workers, writes only, 1 shared lock, 8 B payload | 15.77 ns/op | [faster] | `RwLock` 18.50 ns/op | — | — | `RwLock` 17.22 ns/op | — |
-| `WatchGuardMut` | `AtomicCell write matrix` · 1 workers, writes only, 1 shared lock, 8 B payload | 16.33 ns/op | [faster] | `Mutex` 17.64 ns/op | — | — | `Mutex` 16.80 ns/op | — |
-| `WatchGuardMut` | `RwLock write matrix` · 1 workers, writes only, 4096 disjoint locks, 8 B payload | 14.66 ns/op | [faster] | `RwLock` 16.37 ns/op | — | — | `RwLock` 15.21 ns/op | — |
-| `WatchGuardMut` | `AtomicCell write matrix` · 1 workers, writes only, 4096 disjoint locks, 8 B payload | 14.62 ns/op | [faster] | `Mutex` 17.60 ns/op | — | — | `Mutex` 15.62 ns/op | — |
-| `WatchGuardMut` | `RwLock write matrix` · 4 workers, writes only, 1 shared lock, 8 B payload | 19.56 ns/op | [faster] | `RwLock` 132.65 ns/op | — | — | `RwLock` 77.72 ns/op | — |
-| `WatchGuardMut` | `AtomicCell write matrix` · 4 workers, writes only, 1 shared lock, 8 B payload | 23.65 ns/op | [faster] | `Mutex` 100.46 ns/op | — | — | `Mutex` 70.36 ns/op | — |
-| `WatchGuardMut` | `RwLock write matrix` · 4 workers, one write per eight operations, 1 shared lock, 8 B payload | 17.77 ns/op | [faster] | `RwLock` 101.87 ns/op | — | — | `RwLock` 76.06 ns/op | — |
-| `WatchGuardMut` | `AtomicCell write matrix` · 4 workers, one write per eight operations, 1 shared lock, 8 B payload | 23.28 ns/op | [faster] | `Mutex` 89.50 ns/op | — | — | `Mutex` 57.25 ns/op | — |
-| `WatchGuardMut` | `RwLock write matrix` · 4 workers, one write per eight operations, 4096 disjoint locks, 8 B payload | 6.38 ns/op | [slower] | `RwLock` 6.77 ns/op | — | — | `RwLock` 6.24 ns/op | — |
-| `WatchGuardMut` | `AtomicCell write matrix` · 4 workers, one write per eight operations, 4096 disjoint locks, 8 B payload | 6.43 ns/op | [slower] | `Mutex` 6.28 ns/op | — | — | `Mutex` 6.42 ns/op | — |
-| `WatchGuardMut` | `RwLock write matrix` · 16 workers, writes only, 1 shared lock, 8 B payload | 22.56 ns/op | [faster] | `RwLock` 128.98 ns/op | — | — | `RwLock` 378.41 ns/op | — |
-| `WatchGuardMut` | `AtomicCell write matrix` · 16 workers, writes only, 1 shared lock, 8 B payload | 30.23 ns/op | [faster] | `Mutex` 105.02 ns/op | — | — | `Mutex` 341.39 ns/op | — |
-| `WatchGuardMut` | `RwLock write matrix` · 16 workers, one write per eight operations, 4096 disjoint locks, 8 B payload | 4.91 ns/op | [slower] | `RwLock` 4.64 ns/op | — | — | `RwLock` 4.90 ns/op | — |
-| `WatchGuardMut` | `AtomicCell write matrix` · 16 workers, one write per eight operations, 4096 disjoint locks, 8 B payload | 4.59 ns/op | [faster] | `Mutex` 4.66 ns/op | — | — | `Mutex` 4.84 ns/op | — |
-| `WatchGuardMut` | `RwLock write matrix` · 32 workers, writes only, 1 shared lock, 8 B payload | 28.12 ns/op | [faster] | `RwLock` 148.22 ns/op | — | — | `RwLock` 368.82 ns/op | — |
-| `WatchGuardMut` | `AtomicCell write matrix` · 32 workers, writes only, 1 shared lock, 8 B payload | 37.95 ns/op | [faster] | `Mutex` 116.40 ns/op | — | — | `Mutex` 450.96 ns/op | — |
-| `WatchGuardMut` | `RwLock write matrix` · 32 workers, one write per eight operations, 1 shared lock, 8 B payload | 30.44 ns/op | [faster] | `RwLock` 150.21 ns/op | — | — | `RwLock` 224.84 ns/op | — |
-| `WatchGuardMut` | `AtomicCell write matrix` · 32 workers, one write per eight operations, 1 shared lock, 8 B payload | 41.99 ns/op | [faster] | `Mutex` 115.03 ns/op | — | — | `Mutex` 494.09 ns/op | — |
-| `WatchGuardMut` | `RwLock write matrix` · 1 workers, writes only, 1 shared lock, 4096 B payload | 87.21 ns/op | [slower] | `RwLock` 85.81 ns/op | — | — | `RwLock` 114.72 ns/op | — |
-| `WatchGuardMut` | `AtomicCell write matrix` · 1 workers, writes only, 1 shared lock, 4096 B payload | 74.15 ns/op | [faster] | `Mutex` 107.22 ns/op | — | — | `Mutex` 106.56 ns/op | — |
-| `WatchGuardMut` | `RwLock write matrix` · 4 workers, one write per eight operations, 1 shared lock, 4096 B payload | 64.20 ns/op | [faster] | `RwLock` 173.56 ns/op | — | — | `RwLock` 173.57 ns/op | — |
-| `WatchGuardMut` | `AtomicCell write matrix` · 4 workers, one write per eight operations, 1 shared lock, 4096 B payload | 60.13 ns/op | [faster] | `Mutex` 148.47 ns/op | — | — | `Mutex` 289.22 ns/op | — |
-| `WatchGuardMut` | `RwLock write matrix` · 4 workers, writes only, 4096 disjoint locks, 4096 B payload | 79.81 ns/op | [slower] | `RwLock` 78.87 ns/op | — | — | `RwLock` 80.28 ns/op | — |
-| `WatchGuardMut` | `AtomicCell write matrix` · 4 workers, writes only, 4096 disjoint locks, 4096 B payload | 72.91 ns/op | [faster] | `Mutex` 82.86 ns/op | — | — | `Mutex` 78.56 ns/op | — |
-| `WatchGuardMut` | `RwLock write matrix` · 16 workers, writes only, 1 shared lock, 4096 B payload | 98.80 ns/op | [faster] | `RwLock` 340.53 ns/op | — | — | `RwLock` 1347.96 ns/op | — |
-| `WatchGuardMut` | `AtomicCell write matrix` · 16 workers, writes only, 1 shared lock, 4096 B payload | 119.14 ns/op | [faster] | `Mutex` 337.70 ns/op | — | — | `Mutex` 1277.69 ns/op | — |
-| `WatchGuardMut` | `RwLock write matrix` · 32 workers, one write per eight operations, 1 shared lock, 4096 B payload | 97.26 ns/op | [faster] | `RwLock` 222.25 ns/op | — | — | `RwLock` 314.45 ns/op | — |
-| `WatchGuardMut` | `AtomicCell write matrix` · 32 workers, one write per eight operations, 1 shared lock, 4096 B payload | 89.59 ns/op | [faster] | `Mutex` 223.44 ns/op | — | — | `Mutex` 1128.10 ns/op | — |
-| `WatchGuardRef` | `downcast` · acquire, downcast Box&lt;dyn Any> to usize, release | 18.02 ns/op | — | — | — | — | — | — |
-| `WatchGuardRef` | `Drop::drop` · release a preacquired AtomicCell reader, guard buffer retained | 8.59 ns/op | [slower] | `MutexGuard` 7.03 ns/op | — | — | — | — |
-| `WatchGuardRef` | `Drop::drop` · release a preacquired RwLock reader, guard buffer retained | 8.20 ns/op | — | `RwLockReadGuard` 8.20 ns/op | — | — | — | — |
+| `WatchGuardMut` | `release only` · 256 preacquired RwLock writers, guard buffer retained | 5.47 ns/op | — | `RwLock` 5.47 ns/op | — | — | `RwLock` 5.47 ns/op | — |
+| `WatchGuardMut` | `release only` · 256 preacquired AtomicCell writers, guard buffer retained | 5.47 ns/op | [slower] | `Mutex` 5.08 ns/op | — | — | `Mutex` 5.86 ns/op | — |
+| `WatchGuardMut` | `release only` · 4096 preacquired RwLock writers, guard buffer retained | 5.81 ns/op | [faster] | `RwLock` 6.03 ns/op | — | — | `RwLock` 5.96 ns/op | — |
+| `WatchGuardMut` | `release only` · 4096 preacquired AtomicCell writers, guard buffer retained | 5.93 ns/op | [slower] | `Mutex` 5.71 ns/op | — | — | `Mutex` 6.81 ns/op | — |
+| `WatchGuardMut` | `RwLock handoff` · 4 workers, contended write handoff on one lock (p99) | 0.05 µs/op | [faster] | `RwLock` 7.72 µs/op | — | — | `RwLock` 9.71 µs/op | — |
+| `WatchGuardMut` | `AtomicCell handoff` · 4 workers, contended write handoff on one lock (p99) | 0.15 µs/op | [faster] | `Mutex` 10.30 µs/op | — | — | `Mutex` 10.63 µs/op | — |
+| `WatchGuardMut` | `RwLock handoff` · 32 workers, contended write handoff on one lock (p99) | 0.08 µs/op | [faster] | `RwLock` 35.34 µs/op | — | — | `RwLock` 61.96 µs/op | — |
+| `WatchGuardMut` | `AtomicCell handoff` · 32 workers, contended write handoff on one lock (p99) | 1.18 µs/op | [faster] | `Mutex` 43.42 µs/op | — | — | `Mutex` 67.29 µs/op | — |
+| `WatchGuardMut` | `RwLock write matrix` · 1 workers, writes only, 1 shared lock, 8 B payload | 13.05 ns/op | [faster] | `RwLock` 14.20 ns/op | — | — | `RwLock` 13.61 ns/op | — |
+| `WatchGuardMut` | `AtomicCell write matrix` · 1 workers, writes only, 1 shared lock, 8 B payload | 16.69 ns/op | [slower] | `Mutex` 17.04 ns/op | — | — | `Mutex` 16.43 ns/op | — |
+| `WatchGuardMut` | `RwLock write matrix` · 1 workers, writes only, 4096 disjoint locks, 8 B payload | 17.36 ns/op | [faster] | `RwLock` 17.62 ns/op | — | — | `RwLock` 17.90 ns/op | — |
+| `WatchGuardMut` | `AtomicCell write matrix` · 1 workers, writes only, 4096 disjoint locks, 8 B payload | 13.97 ns/op | [faster] | `Mutex` 15.87 ns/op | — | — | `Mutex` 14.22 ns/op | — |
+| `WatchGuardMut` | `RwLock write matrix` · 4 workers, writes only, 1 shared lock, 8 B payload | 17.04 ns/op | [faster] | `RwLock` 92.31 ns/op | — | — | `RwLock` 66.87 ns/op | — |
+| `WatchGuardMut` | `AtomicCell write matrix` · 4 workers, writes only, 1 shared lock, 8 B payload | 16.82 ns/op | [faster] | `Mutex` 63.66 ns/op | — | — | `Mutex` 51.01 ns/op | — |
+| `WatchGuardMut` | `RwLock write matrix` · 4 workers, one write per eight operations, 1 shared lock, 8 B payload | 22.32 ns/op | [faster] | `RwLock` 114.18 ns/op | — | — | `RwLock` 81.69 ns/op | — |
+| `WatchGuardMut` | `AtomicCell write matrix` · 4 workers, one write per eight operations, 1 shared lock, 8 B payload | 17.78 ns/op | [faster] | `Mutex` 87.21 ns/op | — | — | `Mutex` 73.10 ns/op | — |
+| `WatchGuardMut` | `RwLock write matrix` · 4 workers, one write per eight operations, 4096 disjoint locks, 8 B payload | 6.07 ns/op | [slower] | `RwLock` 6.10 ns/op | — | — | `RwLock` 5.95 ns/op | — |
+| `WatchGuardMut` | `AtomicCell write matrix` · 4 workers, one write per eight operations, 4096 disjoint locks, 8 B payload | 6.29 ns/op | [faster] | `Mutex` 6.49 ns/op | — | — | `Mutex` 6.37 ns/op | — |
+| `WatchGuardMut` | `RwLock write matrix` · 16 workers, writes only, 1 shared lock, 8 B payload | 19.52 ns/op | [faster] | `RwLock` 112.59 ns/op | — | — | `RwLock` 386.54 ns/op | — |
+| `WatchGuardMut` | `AtomicCell write matrix` · 16 workers, writes only, 1 shared lock, 8 B payload | 22.94 ns/op | [faster] | `Mutex` 88.90 ns/op | — | — | `Mutex` 357.35 ns/op | — |
+| `WatchGuardMut` | `RwLock write matrix` · 16 workers, one write per eight operations, 4096 disjoint locks, 8 B payload | 4.43 ns/op | [faster] | `RwLock` 4.56 ns/op | — | — | `RwLock` 5.05 ns/op | — |
+| `WatchGuardMut` | `AtomicCell write matrix` · 16 workers, one write per eight operations, 4096 disjoint locks, 8 B payload | 4.33 ns/op | [faster] | `Mutex` 4.54 ns/op | — | — | `Mutex` 4.44 ns/op | — |
+| `WatchGuardMut` | `RwLock write matrix` · 32 workers, writes only, 1 shared lock, 8 B payload | 24.66 ns/op | [faster] | `RwLock` 117.25 ns/op | — | — | `RwLock` 360.81 ns/op | — |
+| `WatchGuardMut` | `AtomicCell write matrix` · 32 workers, writes only, 1 shared lock, 8 B payload | 28.17 ns/op | [faster] | `Mutex` 90.94 ns/op | — | — | `Mutex` 352.67 ns/op | — |
+| `WatchGuardMut` | `RwLock write matrix` · 32 workers, one write per eight operations, 1 shared lock, 8 B payload | 27.27 ns/op | [faster] | `RwLock` 126.32 ns/op | — | — | `RwLock` 181.72 ns/op | — |
+| `WatchGuardMut` | `AtomicCell write matrix` · 32 workers, one write per eight operations, 1 shared lock, 8 B payload | 27.97 ns/op | [faster] | `Mutex` 90.47 ns/op | — | — | `Mutex` 231.21 ns/op | — |
+| `WatchGuardMut` | `RwLock write matrix` · 1 workers, writes only, 1 shared lock, 4096 B payload | 101.74 ns/op | [slower] | `RwLock` 92.18 ns/op | — | — | `RwLock` 112.41 ns/op | — |
+| `WatchGuardMut` | `AtomicCell write matrix` · 1 workers, writes only, 1 shared lock, 4096 B payload | 111.10 ns/op | [faster] | `Mutex` 128.36 ns/op | — | — | `Mutex` 121.77 ns/op | — |
+| `WatchGuardMut` | `RwLock write matrix` · 4 workers, one write per eight operations, 1 shared lock, 4096 B payload | 69.58 ns/op | [faster] | `RwLock` 170.59 ns/op | — | — | `RwLock` 166.13 ns/op | — |
+| `WatchGuardMut` | `AtomicCell write matrix` · 4 workers, one write per eight operations, 1 shared lock, 4096 B payload | 68.06 ns/op | [faster] | `Mutex` 154.56 ns/op | — | — | `Mutex` 315.62 ns/op | — |
+| `WatchGuardMut` | `RwLock write matrix` · 4 workers, writes only, 4096 disjoint locks, 4096 B payload | 91.34 ns/op | [slower] | `RwLock` 78.81 ns/op | — | — | `RwLock` 80.33 ns/op | — |
+| `WatchGuardMut` | `AtomicCell write matrix` · 4 workers, writes only, 4096 disjoint locks, 4096 B payload | 85.44 ns/op | [slower] | `Mutex` 78.73 ns/op | — | — | `Mutex` 81.57 ns/op | — |
+| `WatchGuardMut` | `RwLock write matrix` · 16 workers, writes only, 1 shared lock, 4096 B payload | 108.88 ns/op | [faster] | `RwLock` 326.26 ns/op | — | — | `RwLock` 1377.13 ns/op | — |
+| `WatchGuardMut` | `AtomicCell write matrix` · 16 workers, writes only, 1 shared lock, 4096 B payload | 111.77 ns/op | [faster] | `Mutex` 334.53 ns/op | — | — | `Mutex` 1213.93 ns/op | — |
+| `WatchGuardMut` | `RwLock write matrix` · 32 workers, one write per eight operations, 1 shared lock, 4096 B payload | 94.84 ns/op | [faster] | `RwLock` 229.18 ns/op | — | — | `RwLock` 312.21 ns/op | — |
+| `WatchGuardMut` | `AtomicCell write matrix` · 32 workers, one write per eight operations, 1 shared lock, 4096 B payload | 93.14 ns/op | [faster] | `Mutex` 223.88 ns/op | — | — | `Mutex` 929.27 ns/op | — |
+| `WatchGuardRef` | `downcast` · acquire, downcast Box&lt;dyn Any> to usize, release | 10.05 ns/op | — | — | — | — | — | — |
+| `WatchGuardRef` | `Drop::drop` · release a preacquired AtomicCell reader, guard buffer retained | 5.47 ns/op | [slower] | `MutexGuard` 5.08 ns/op | — | — | — | — |
+| `WatchGuardRef` | `Drop::drop` · release a preacquired RwLock reader, guard buffer retained | 5.47 ns/op | — | `RwLockReadGuard` 5.47 ns/op | — | — | — | — |
 
 <!-- END BENCHMARK RESULTS -->
