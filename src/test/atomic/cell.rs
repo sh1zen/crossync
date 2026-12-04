@@ -31,10 +31,13 @@ mod tests_atomic_cell {
     #[test]
     fn test_compare_exchange_fail() {
         let cell = AtomicCell::new(5);
-        let res = cell.compare_exchange(10, 20);
-        assert!(res.is_err());
-        drop(res);
-        assert_eq!(*cell.get(), 5);
+        let mut guard = cell.compare_exchange(10, 20).unwrap_err();
+        assert_eq!(*guard, 5);
+        let reentry = std::panic::catch_unwind(|| cell.get());
+        assert!(reentry.is_err());
+        *guard = 7;
+        drop(guard);
+        assert_eq!(*cell.get(), 7);
     }
 
     #[test]

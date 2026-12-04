@@ -1,31 +1,15 @@
 use super::{BLOCK_CAP, BLOCK_CAP_MASK, VALUES_PER_BLOCK};
+use crate::atomic::{CollectionAllocation, HeaderSlot};
 use crate::core::{
     is_builtin_scalar,
     serial::{MAX_SHORT_BYTES, ScopedSerialMutex},
 };
-use std::alloc::{Layout, alloc, dealloc, handle_alloc_error};
-use std::cell::{Cell, UnsafeCell};
+use std::alloc::Layout;
+use std::cell::UnsafeCell;
 use std::collections::VecDeque;
 use std::mem::{needs_drop, size_of};
 use std::ptr::{self, NonNull};
 use std::sync::atomic::{AtomicUsize, Ordering};
-
-struct HeaderAllocation {
-    ptr: NonNull<u8>,
-    layout: Layout,
-}
-
-impl Drop for HeaderAllocation {
-    fn drop(&mut self) {
-        unsafe { dealloc(self.ptr.as_ptr(), self.layout) };
-    }
-}
-
-thread_local! {
-    // A thread can reuse one empty header after all values and their backing
-    // allocation have been released. The cache never holds a live deque.
-    static DENSE_HEADER: Cell<Option<HeaderAllocation>> = const { Cell::new(None) };
-}
 
 pub(super) struct DenseVec<T> {
     pub(super) ref_count: AtomicUsize,
@@ -90,14 +74,7 @@ impl<T> Drop for ResetGroup<'_, T> {
 impl<T> DenseVec<T> {
     pub(super) fn allocate(queue: VecDeque<T>) -> *mut Self {
         let layout = Layout::new::<Self>();
-        let cached = DENSE_HEADER.try_with(Cell::take).ok().flatten();
-        let allocation = cached
-            .filter(|entry| entry.layout == layout)
-            .unwrap_or_else(|| {
-                let ptr = NonNull::new(unsafe { alloc(layout) })
-                    .unwrap_or_else(|| handle_alloc_error(layout));
-                HeaderAllocation { ptr, layout }
-            });
+        let allocation = CollectionAllocation::take_header(HeaderSlot::Dense, layout);
         let ptr = allocation.ptr.cast::<Self>().as_ptr();
         let tail = queue.len();
         let value = Self {
@@ -114,20 +91,13 @@ impl<T> DenseVec<T> {
 
     /// The final handle has released its reference count.
     pub(super) unsafe fn release(ptr: *mut Self) {
-        let allocation = HeaderAllocation {
+        let allocation = CollectionAllocation {
             // The owning handle always points at a live header.
             ptr: unsafe { NonNull::new_unchecked(ptr.cast()) },
             layout: Layout::new::<Self>(),
         };
         unsafe { ptr.drop_in_place() };
-        // On unwind or after TLS destruction the allocation drops normally.
-        let _ = DENSE_HEADER.try_with(move |slot| {
-            // Leave an occupied cache entry in place. The Cell belongs to
-            // this thread and the read ends before its contents can change.
-            if unsafe { (*slot.as_ptr()).is_none() } {
-                slot.set(Some(allocation));
-            }
-        });
+        allocation.recycle_header(HeaderSlot::Dense);
     }
 
     #[inline]

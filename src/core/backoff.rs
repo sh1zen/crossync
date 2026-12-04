@@ -68,8 +68,13 @@ impl Backoff {
     }
 
     #[inline]
-    pub(crate) const fn with_same_limits(&self) -> Self {
-        Self::with_limits(self.spin_limit, self.yield_limit)
+    pub(crate) const fn reader_retry(&self) -> Self {
+        // Start with a longer pause after contention on the reader count.
+        Self {
+            step: Cell::new(2),
+            spin_limit: self.spin_limit,
+            yield_limit: self.yield_limit,
+        }
     }
 
     /// Resets the internal step counter to `0`.

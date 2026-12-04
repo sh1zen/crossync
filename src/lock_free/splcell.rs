@@ -201,7 +201,7 @@ fn lock_exclusive_slow(state: &AtomicUsize, mut observed: usize) {
 #[cold]
 fn lock_shared_slow(state: &AtomicUsize, mut observed: usize) {
     let blocked = Backoff::new();
-    let retry = blocked.with_same_limits();
+    let retry = blocked.reader_retry();
     loop {
         // A full count must also wait so incrementing cannot carry into a flag.
         if can_add_reader(observed) {
@@ -301,9 +301,7 @@ mod tests {
 
     #[test]
     fn reader_admission_stops_at_count_limit() {
-        use super::{
-            ONE_READER, READER_COUNT, UNLOCKED, WRITER_LOCKED, WRITER_WAITING, can_add_reader,
-        };
+        use super::{ONE_READER, READER_COUNT, UNLOCKED, WRITER_LOCKED, WRITER_WAITING, can_add_reader};
 
         assert!(can_add_reader(UNLOCKED));
         assert!(can_add_reader(UNLOCKED | (READER_COUNT - ONE_READER)));

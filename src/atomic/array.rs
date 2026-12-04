@@ -1,3 +1,4 @@
+use super::{CollectionAllocation, HeaderSlot};
 use crate::core::serial::{SerialGuard, SerialMutex, SerialOwner};
 use crate::core::storage_pin::{StorageFreeze, StoragePin, StoragePinGuard};
 use crate::sync::{Backoff, WatchGuardMut, WatchGuardRef};
@@ -8,10 +9,7 @@ use std::iter::FromIterator;
 use std::mem::{ManuallyDrop, MaybeUninit, needs_drop};
 use std::ptr;
 use std::sync::atomic::{AtomicPtr, AtomicUsize, Ordering, fence};
-use std::{
-    alloc::{Layout, alloc, dealloc, handle_alloc_error},
-    cell::UnsafeCell,
-};
+use std::{alloc::Layout, cell::UnsafeCell};
 
 mod cursor;
 use cursor::Cursor;
@@ -20,6 +18,9 @@ use cursor::Cursor;
 const DEFAULT_ARRAY_CAP: usize = 32;
 const MAX_INLINE_APPEND_BYTES: usize = 4096;
 const MAX_INLINE_PAYLOAD_BYTES: usize = 1024;
+const MAX_RESET_SPARE_BYTES: usize = 4096;
+// Slot table layouts bound capacities below this bit.
+const RESET_SPARE_READY: usize = 1 << (usize::BITS - 1);
 // Slot table lengths leave two bits free. The sign bit sends indexed access
 // to the slow path during either a traversal or a storage replacement.
 const ADMISSION_SLOW: usize = 1 << (usize::BITS - 1);
@@ -51,11 +52,8 @@ impl SlotTable {
 
     fn new(capacity: usize) -> Self {
         debug_assert!(capacity != 0);
-        let layout = Self::layout(capacity);
-        let ptr = unsafe { alloc(layout).cast::<SerialMutex>() };
-        if ptr.is_null() {
-            handle_alloc_error(layout);
-        }
+        let allocation = CollectionAllocation::new(Self::layout(capacity));
+        let ptr = allocation.into_raw().cast::<SerialMutex>().as_ptr();
         // SerialMutex::new cannot unwind. Every slot is initialized before
         // the allocation can be published or handed to SlotTable::drop.
         for index in 0..capacity {
@@ -71,7 +69,11 @@ impl SlotTable {
 
 impl Drop for SlotTable {
     fn drop(&mut self) {
-        let _allocation = ArrayAllocation(self.ptr.cast(), Self::layout(self.capacity));
+        let _allocation = CollectionAllocation {
+            // The table owns the allocation returned by its constructor.
+            ptr: unsafe { ptr::NonNull::new_unchecked(self.ptr.cast()) },
+            layout: Self::layout(self.capacity),
+        };
         unsafe { ptr::drop_in_place(ptr::slice_from_raw_parts_mut(self.ptr, self.capacity)) };
     }
 }
@@ -242,8 +244,14 @@ struct InnerArray<T> {
     // Keep the append lock away from the published metadata without needing
     // an over-aligned allocation for the handle.
     cursor: Cursor,
+    // At most one detached allocation with the original slot capacity.
+    reset_spare: UnsafeCell<MaybeUninit<AtomicPtr<T>>>,
     _padding: MaybeUninit<
-        [u8; CACHE_LINE - size_of::<SerialMutex>() - size_of::<Layout>() - size_of::<Cursor>()],
+        [u8; CACHE_LINE
+            - size_of::<SerialMutex>()
+            - size_of::<Layout>()
+            - size_of::<Cursor>()
+            - size_of::<AtomicPtr<()>>()],
     >,
     published: AtomicUsize,
     slots: SlotLocks,
@@ -251,6 +259,23 @@ struct InnerArray<T> {
     capacity: AtomicUsize,
     pin: StoragePin,
     ref_count: AtomicUsize,
+}
+
+impl<T> InnerArray<T> {
+    // The caller has observed RESET_SPARE_READY or holds the append lock
+    // and knows an earlier reset published the initialized atomic pointer.
+    #[inline]
+    unsafe fn reset_spare(&self) -> &AtomicPtr<T> {
+        unsafe { (&*self.reset_spare.get()).assume_init_ref() }
+    }
+
+    // A non-null pointer uniquely owns a detached allocation with the
+    // layout of T and the original capacity. It holds no live values.
+    #[inline]
+    unsafe fn owned_reset_spare(&self, pointer: *mut T) -> Option<Vec<T>> {
+        ptr::NonNull::new(pointer)
+            .map(|pointer| unsafe { Vec::from_raw_parts(pointer.as_ptr(), 0, self.slots.capacity) })
+    }
 }
 
 struct FrozenArray<'a> {
@@ -320,31 +345,6 @@ impl<T> PinnedSlots<'_, T> {
     }
 }
 
-struct ArrayAllocation(*mut u8, Layout);
-
-impl ArrayAllocation {
-    #[inline]
-    fn new(layout: Layout) -> Self {
-        let ptr = unsafe { alloc(layout) };
-        if ptr.is_null() {
-            handle_alloc_error(layout);
-        }
-        Self(ptr, layout)
-    }
-
-    #[inline]
-    fn into_raw(self) -> *mut u8 {
-        ManuallyDrop::new(self).0
-    }
-}
-
-impl Drop for ArrayAllocation {
-    #[inline]
-    fn drop(&mut self) {
-        unsafe { dealloc(self.0, self.1) };
-    }
-}
-
 /// Thread-safe atomic array wrapper
 #[repr(transparent)]
 pub struct AtomicArray<T> {
@@ -357,6 +357,10 @@ unsafe impl<T: Send> Send for AtomicArray<T> {}
 unsafe impl<T: Send> Sync for AtomicArray<T> {}
 
 impl<T> AtomicArray<T> {
+    // Capacities are nonzero. Only these element types can publish a spare.
+    const CAN_REUSE_RESET_PAYLOAD: bool =
+        !needs_drop::<T>() && size_of::<T>() > 0 && size_of::<T>() <= MAX_RESET_SPARE_BYTES;
+
     /// Create new array with default capacity
     #[inline]
     pub fn new() -> Self {
@@ -380,13 +384,20 @@ impl<T> AtomicArray<T> {
         } else {
             (header_layout, 0)
         };
-        let header = ArrayAllocation::new(layout);
+        let header = if inline {
+            CollectionAllocation::new(layout)
+        } else {
+            CollectionAllocation::take_header(HeaderSlot::Array, layout)
+        };
         let (values, allocation_capacity) = if inline {
-            (unsafe { header.0.add(offset) }, 0)
+            (unsafe { header.ptr.as_ptr().add(offset) }, 0)
         } else {
             // The payload contains no values yet. ArrayStorage will release
             // it using the same capacity and the layout of T.
-            (ArrayAllocation::new(values_layout).into_raw(), capacity)
+            (
+                CollectionAllocation::new(values_layout).into_raw().as_ptr(),
+                capacity,
+            )
         };
         let storage = ArrayStorage {
             values: values.cast(),
@@ -395,7 +406,7 @@ impl<T> AtomicArray<T> {
             initialized: 0,
             overflow: SlotLocks::unallocated(0),
         };
-        let inner = header.into_raw().cast::<InnerArray<T>>();
+        let inner = header.into_raw().cast::<InnerArray<T>>().as_ptr();
         unsafe { inner.write(Self::make_inner(storage, slots, layout)) };
         Self { inner }
     }
@@ -414,9 +425,10 @@ impl<T> AtomicArray<T> {
     fn from_storage(storage: ArrayStorage<T>) -> Self {
         let slots = SlotLocks::new(storage.capacity);
         let layout = Layout::new::<InnerArray<T>>();
-        let inner = ArrayAllocation::new(layout)
+        let inner = CollectionAllocation::take_header(HeaderSlot::Array, layout)
             .into_raw()
-            .cast::<InnerArray<T>>();
+            .cast::<InnerArray<T>>()
+            .as_ptr();
         unsafe { inner.write(Self::make_inner(storage, slots, layout)) };
         Self { inner }
     }
@@ -429,6 +441,7 @@ impl<T> AtomicArray<T> {
             append: SerialMutex::new(),
             allocation,
             cursor: Cursor::new(),
+            reset_spare: UnsafeCell::new(MaybeUninit::uninit()),
             _padding: MaybeUninit::uninit(),
             published: AtomicUsize::new(len),
             slots,
@@ -488,7 +501,12 @@ impl<T> AtomicArray<T> {
 
     #[inline(always)]
     pub fn capacity(&self) -> usize {
-        self.inner().capacity.load(Ordering::Relaxed)
+        let capacity = self.inner().capacity.load(Ordering::Relaxed);
+        if Self::CAN_REUSE_RESET_PAYLOAD {
+            capacity & !RESET_SPARE_READY
+        } else {
+            capacity
+        }
     }
 
     /// Appends a value, returning it if the array is full.
@@ -717,11 +735,30 @@ impl<T> AtomicArray<T> {
         // Build first: unwinding leaves the existing array and all guards valid.
         let inner = self.inner();
         let stable_capacity = inner.slots.capacity;
-        let mut replacement = ArrayStorage::populated(
-            new_cap,
-            stable_capacity,
-            std::iter::repeat_with(initializer),
-        );
+        let spare_eligible = Self::CAN_REUSE_RESET_PAYLOAD
+            && MAX_RESET_SPARE_BYTES
+                .checked_div(size_of::<T>())
+                .is_some_and(|limit| stable_capacity <= limit);
+        let spare = if spare_eligible
+            && new_cap == stable_capacity
+            && inner.capacity.load(Ordering::Acquire) & RESET_SPARE_READY != 0
+        {
+            let pointer = unsafe { inner.reset_spare() }.swap(ptr::null_mut(), Ordering::Acquire);
+            // The exchange removes the spare before the initializer can reenter.
+            unsafe { inner.owned_reset_spare(pointer) }
+        } else {
+            None
+        };
+        let mut replacement = if let Some(mut prefix) = spare {
+            prefix.extend(std::iter::repeat_with(initializer).take(new_cap));
+            ArrayStorage::from_values(prefix, new_cap, stable_capacity)
+        } else {
+            ArrayStorage::populated(
+                new_cap,
+                stable_capacity,
+                std::iter::repeat_with(initializer),
+            )
+        };
         let mut freeze = if let Some(freeze) = Self::try_freeze(inner, new_cap) {
             freeze
         } else {
@@ -760,12 +797,49 @@ impl<T> AtomicArray<T> {
         if needs_drop::<T>() {
             replacement.initialized = freeze.len;
         }
+        let mut spare_flag = 0;
+        let retired = if spare_eligible {
+            spare_flag = inner.capacity.load(Ordering::Relaxed) & RESET_SPARE_READY;
+            let next: *mut T = if new_cap == stable_capacity
+                && replacement.allocation_capacity == stable_capacity
+            {
+                replacement.allocation_capacity = 0;
+                std::mem::replace(&mut replacement.values, ptr::NonNull::dangling().as_ptr()).cast()
+            } else {
+                ptr::null_mut()
+            };
+            if spare_flag == 0 {
+                if !next.is_null() {
+                    // Hold the append lock through initialization and publish
+                    // readiness with the release store to capacity below.
+                    unsafe { (*inner.reset_spare.get()).write(AtomicPtr::new(next)) };
+                    spare_flag = RESET_SPARE_READY;
+                }
+                None
+            } else {
+                let spare = unsafe { inner.reset_spare() };
+                let previous = if spare.load(Ordering::Relaxed).is_null() {
+                    // Publishers hold the append lock. Other threads can only
+                    // remove a spare, so an empty slot stays empty until this store.
+                    spare.store(next, Ordering::Release);
+                    ptr::null_mut()
+                } else {
+                    spare.swap(next, Ordering::AcqRel)
+                };
+                unsafe { inner.owned_reset_spare(previous) }
+            }
+        } else {
+            None
+        };
         freeze.len = new_cap;
-        inner.capacity.store(new_cap, Ordering::Relaxed);
+        inner
+            .capacity
+            .store(new_cap | spare_flag, Ordering::Release);
         // Release coordination before dropping old user values. Destructors
         // may call back into this array and must see the new valid storage.
         drop(freeze);
         drop(replacement);
+        drop(retired);
         Ok(new_cap)
     }
 
@@ -905,6 +979,13 @@ impl<T> Clone for AtomicArray<T> {
     }
 }
 
+// The last handle owns this detached allocation. It contains no live values.
+#[cold]
+#[inline(never)]
+unsafe fn release_reset_spare<T>(spare: ptr::NonNull<T>, capacity: usize) {
+    unsafe { drop(Vec::from_raw_parts(spare.as_ptr(), 0, capacity)) };
+}
+
 impl<T> Drop for AtomicArray<T> {
     #[inline]
     fn drop(&mut self) {
@@ -920,8 +1001,20 @@ impl<T> Drop for AtomicArray<T> {
             if needs_drop::<T>() {
                 inner.storage.get_mut().initialized = *inner.published.get_mut();
             }
-            let _allocation = ArrayAllocation(ptr.cast(), inner.allocation);
+            let allocation = CollectionAllocation {
+                ptr: ptr::NonNull::new_unchecked(ptr.cast()),
+                layout: inner.allocation,
+            };
+            if Self::CAN_REUSE_RESET_PAYLOAD && *inner.capacity.get_mut() & RESET_SPARE_READY != 0 {
+                let spare = inner.reset_spare.get_mut().assume_init_mut().get_mut();
+                if let Some(spare) = ptr::NonNull::new(*spare) {
+                    release_reset_spare(spare, inner.slots.capacity);
+                }
+            }
             ptr::drop_in_place(ptr);
+            if allocation.layout == Layout::new::<InnerArray<T>>() {
+                allocation.recycle_header(HeaderSlot::Array);
+            }
         }
     }
 }

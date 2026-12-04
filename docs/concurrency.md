@@ -105,6 +105,11 @@ For a bounded scalar snapshot within the original capacity, the append lock
 also protects the prefix while the stable lock table is absent.
 Small initial payloads share the handle allocation. Reset drops those values,
 and the handle retains up to 1 KiB of their backing storage until it drops.
+Each thread can retain one fixed-size array header for reuse after the last
+handle releases the payload and slot locks.
+For nonzero-sized values with no destructor, a reset to the original capacity
+can keep one detached payload allocation of up to 4 KiB. A later reset can
+initialize new values in that allocation while the current values stay accessible.
 
 Map clear takes the shard gate and tries to lock all occupied buckets in that
 shard before it detaches entries. If an attempt fails, the map releases the
@@ -193,7 +198,8 @@ can still drain messages accepted before close.
 
 A counting allocator measured the requested heap bytes for `usize` values
 on Windows x86-64.
-The containers released all measured allocations when they dropped.
+The table gives the allocation counts with an empty array header cache. Dropping an
+array can retain its header in the thread-local cache until reuse or thread exit.
 
 | Container | Heap bytes | Allocations |
 | --- | ---: | ---: |

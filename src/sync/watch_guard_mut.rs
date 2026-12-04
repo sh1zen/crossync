@@ -33,9 +33,13 @@ impl<'mutex, T: ?Sized> WatchGuardMut<'mutex, T> {
     // The caller already holds the writer and keeps the initialized value alive.
     #[inline]
     pub(crate) fn new(ptr: *mut T, lock: &'mutex RawMutexState) -> Self {
+        let lock = NonNull::from(lock).cast::<()>();
+        // The original reference is aligned. The assertion above reserves
+        // its low bit, including after erasing the pointer's type.
+        unsafe { std::hint::assert_unchecked(lock.addr().get() & SERIAL_TAG == 0) };
         Self {
             data: ptr,
-            lock: NonNull::from(lock).cast(),
+            lock,
             protection: std::ptr::null(),
             marker: PhantomData,
         }

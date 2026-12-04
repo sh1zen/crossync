@@ -160,8 +160,8 @@ impl<T: Copy + Eq> AtomicCell<T> {
                 unsafe { ptr.write(new) };
                 return Ok(old);
             }
-            let hold = hold.promote();
-            return Err(WatchGuardMut::serial(ptr, hold.into_write()));
+            // The returned guard takes ownership of the promoted write hold.
+            return Err(WatchGuardMut::serial(ptr, unsafe { hold.promote() }));
         }
         let mut guard = self.get_mut();
         if *guard == current {

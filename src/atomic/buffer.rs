@@ -1,4 +1,4 @@
-use crossbeam_utils::Backoff;
+use crate::core::backoff::Backoff;
 use std::alloc::{Layout, alloc_zeroed, handle_alloc_error};
 use std::iter::Chain;
 use std::marker::PhantomData;
@@ -182,7 +182,7 @@ impl<T> Ring<T> {
         mut pos: usize,
         value: *mut T,
     ) -> Option<NonNull<T>> {
-        let backoff = Backoff::new();
+        let backoff = Backoff::short();
         loop {
             if pos & Self::BUSY != 0 {
                 backoff.snooze();

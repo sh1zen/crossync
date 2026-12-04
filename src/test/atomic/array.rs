@@ -149,6 +149,23 @@ mod tests_atomic_array {
     }
 
     #[test]
+    fn array_header_reuse_starts_with_new_storage() {
+        let live = Arc::new(AtomicUsize::new(0));
+        let array = AtomicArray::with_capacity(4096);
+        array.push(Tracked::new(7, live.clone())).unwrap();
+        assert_eq!(array.get(0).unwrap().id, 7);
+        drop(array);
+        assert_eq!(live.load(Ordering::SeqCst), 0);
+
+        let array = AtomicArray::<usize>::with_capacity(256);
+        assert_eq!(array.capacity(), 256);
+        assert_eq!(array.len(), 0);
+        assert!(array.get(0).is_none());
+        array.push(42).unwrap();
+        assert_eq!(*array.get(0).unwrap(), 42);
+    }
+
+    #[test]
     fn growing_reset_keeps_overflow_guards_and_disjoint_callbacks_working() {
         let array = AtomicArray::init_with(1, || 0usize);
         assert_eq!(*array.get(0).unwrap(), 0);
@@ -473,6 +490,77 @@ mod tests_atomic_array {
     fn test_reset_with_zero_panics() {
         let arr: AtomicArray<i32> = AtomicArray::new();
         let _ = arr.reset_with(0, || 0);
+    }
+
+    #[test]
+    fn same_capacity_reset_reuses_detached_payload_after_guards_release() {
+        let array = AtomicArray::init_with(256, || 1u64);
+        let address = || {
+            array
+                .with(0, |value| std::ptr::from_ref(value).addr())
+                .unwrap()
+        };
+        let original = address();
+
+        assert_eq!(array.reset_with(256, || 2), Ok(256));
+        assert_ne!(original, address());
+        assert_eq!(array.reset_with(256, || 3), Ok(256));
+        assert_eq!(original, address());
+        assert_eq!(array.as_vec(), vec![3; 256]);
+
+        let result = catch_unwind(AssertUnwindSafe(|| {
+            let mut count = 0;
+            let _ = array.reset_with(256, || {
+                assert!(count < 4, "initializer panicked");
+                count += 1;
+                4
+            });
+        }));
+        assert!(result.is_err());
+        assert_eq!(array.as_vec(), vec![3; 256]);
+        assert_eq!(array.reset_with(256, || 5), Ok(256));
+        assert_eq!(array.as_vec(), vec![5; 256]);
+    }
+
+    #[test]
+    fn overlapping_resets_can_replace_a_published_spare() {
+        let array = AtomicArray::init_with(256, || 1u64);
+        array.reset_with(256, || 2).unwrap();
+
+        let entered = Barrier::new(2);
+        let resume = Barrier::new(2);
+        let address = || {
+            array
+                .with(0, |value| std::ptr::from_ref(value).addr())
+                .unwrap()
+        };
+        let competing_payload = thread::scope(|scope| {
+            let outer = scope.spawn(|| {
+                let mut count = 0;
+                array.reset_with(256, || {
+                    if count == 0 {
+                        entered.wait();
+                        resume.wait();
+                    }
+                    count += 1;
+                    3
+                })
+            });
+
+            entered.wait();
+            let result = array.reset_with(256, || 4);
+            let competing_payload = address();
+            resume.wait();
+
+            assert_eq!(result, Ok(256));
+            assert_eq!(outer.join().unwrap(), Ok(256));
+            competing_payload
+        });
+
+        assert_eq!(array.as_vec(), vec![3; 256]);
+        assert_eq!(array.reset_with(256, || 5), Ok(256));
+        assert_eq!(address(), competing_payload);
+        assert_eq!(array.as_vec(), vec![5; 256]);
     }
 
     #[test]

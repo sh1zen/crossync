@@ -72,19 +72,17 @@ impl Drop for ShortWrite<'_> {
 }
 
 impl<'a> ShortWrite<'a> {
+    /// The caller must transfer the returned write hold to a guard that unlocks it.
     #[cold]
-    pub(crate) fn promote(self) -> SerialGuard<'a> {
+    #[inline(never)]
+    pub(crate) unsafe fn promote(self) -> &'a SerialMutex {
         let owner = thread_owner();
         let lock = self.0;
         // Short writes cannot have registered waiters. Transfer the hold
         // without publishing an unlocked state.
         std::mem::forget(self);
         lock.state.store(owner | WRITE, Ordering::Relaxed);
-        SerialGuard {
-            lock,
-            owner: 0,
-            read: false,
-        }
+        lock
     }
 }
 
@@ -383,14 +381,6 @@ impl SerialGuard<'_> {
     }
 }
 
-impl<'a> SerialGuard<'a> {
-    pub(crate) fn into_write(self) -> &'a SerialMutex {
-        debug_assert!(!self.read);
-        let lock = self.lock;
-        std::mem::forget(self);
-        lock
-    }
-}
 impl Drop for SerialGuard<'_> {
     #[inline]
     fn drop(&mut self) {
